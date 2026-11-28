@@ -134,6 +134,14 @@ test.each([
   }));
   render(<App />);
   await screen.findByRole("heading", { name: facts.title });
+  if (session.shown) {
+    const ownerNav = within(screen.getByRole("navigation", { name: "Owner workspace" }));
+    expect(ownerNav.getByRole("link", { name: "Events" })).toHaveAttribute("href", "#events");
+    expect(ownerNav.getByRole("link", { name: "Emails" })).toHaveAttribute("href", "#emails");
+    expect(ownerNav.getByRole("link", { name: "Hermes" })).toHaveAttribute("href", "#hermes");
+  } else {
+    expect(screen.queryByRole("navigation", { name: "Owner workspace" })).not.toBeInTheDocument();
+  }
   const button = screen.queryByRole("button", { name: "Generate with Hermes" });
   if (!session.shown) expect(button).toBeNull();
   else if (session.enabled) expect(button).toBeEnabled();

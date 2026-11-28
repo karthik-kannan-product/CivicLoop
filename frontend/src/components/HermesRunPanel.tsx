@@ -172,26 +172,44 @@ export function HermesRunPanel({ workflowId, revisionId, resumeRunId, authorized
   const failureMessage = failure ? (Object.hasOwn(failureMessages, failure) ? failureMessages[failure] : "The Hermes run could not finish.") : "";
   if (!authorized) return null;
   return (
-    <section className="review-package" aria-labelledby={titleId}>
-      <div className="section-heading">
-        <div><p className="eyebrow">Optional generation</p><h2 id={titleId}>Generate with Hermes</h2></div>
-        <button type="button" onClick={() => { void start(); }} disabled={!available || starting || Boolean(runId && !finished)}>
-          {starting ? "Starting Hermes…" : "Generate with Hermes"}
-        </button>
-      </div>
-      <p>Hermes prepares proposals and pending draft intents for review.</p>
-      {unavailableReason && <p>{unavailableReason}</p>}
-      <div role="status" aria-live="polite">
-        {runId && <p>Run reference <code>{runId}</code></p>}
-        {runId && <p>Hermes status: {status?.status ?? "loading"}</p>}
-        {status && <p>{status.proposal_count} proposals · {status.pending_operation_count} pending operations</p>}
-        {failureMessage && <p>{failureMessage}</p>}
-        {message && <p>{message}</p>}
-      </div>
-        {runId && !finished && available && <button type="button" onClick={() => { void cancel(); }} disabled={!status || cancelling || status.cancel_requested}>
-        {cancelling || status?.cancel_requested ? "Cancellation requested" : "Cancel Hermes run"}
-      </button>}
-      {runId && <PendingOperationsPanel operations={operations} runId={runId} revisionId={revisionId} ownerReview={available && status?.status === "succeeded"} />}
-    </section>
+    <>
+      <section className="review-package" id="hermes" aria-labelledby={titleId}>
+        <div className="section-heading">
+          <div><p className="eyebrow">Optional generation</p><h2 id={titleId}>Generate with Hermes</h2></div>
+          <button type="button" onClick={() => { void start(); }} disabled={!available || starting || Boolean(runId && !finished)}>
+            {starting ? "Starting Hermes…" : "Generate with Hermes"}
+          </button>
+        </div>
+        <p>Hermes prepares proposals and pending draft intents for review.</p>
+        {unavailableReason && <p>{unavailableReason}</p>}
+        <div role="status" aria-live="polite">
+          {runId && <p>Run reference <code>{runId}</code></p>}
+          {runId && <p>Hermes status: {status?.status ?? "loading"}</p>}
+          {status && <p>{status.proposal_count} proposals · {status.pending_operation_count} pending operations</p>}
+          {failureMessage && <p>{failureMessage}</p>}
+          {message && <p>{message}</p>}
+        </div>
+          {runId && !finished && available && <button type="button" onClick={() => { void cancel(); }} disabled={!status || cancelling || status.cancel_requested}>
+          {cancelling || status?.cancel_requested ? "Cancellation requested" : "Cancel Hermes run"}
+        </button>}
+        {runId && <PendingOperationsPanel
+          operations={operations.filter((operation) => operation.provider === "eventbrite")}
+          runId={runId}
+          revisionId={revisionId}
+          ownerReview={available && status?.status === "succeeded"}
+        />}
+      </section>
+      <section className="review-package" id="emails" aria-labelledby="owner-emails-title">
+        <h2 id="owner-emails-title">Emails</h2>
+        <p>Review invitation and reminder drafts for the selected event.</p>
+        <PendingOperationsPanel
+          operations={operations.filter((operation) => operation.provider === "iterable")}
+          runId={runId ?? undefined}
+          revisionId={revisionId}
+          ownerReview={available && status?.status === "succeeded"}
+          emailOnly
+        />
+      </section>
+    </>
   );
 }

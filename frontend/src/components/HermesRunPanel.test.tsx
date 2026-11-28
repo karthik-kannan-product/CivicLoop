@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cancelHermesRun, getHermesRun, getPendingOperations, startHermesRun } from "../api";
 import { HermesRunPanel } from "./HermesRunPanel";
@@ -71,6 +71,22 @@ test("restores saved review on mount without starting a new run", async () => {
   expect(screen.getByText("Hermes status: succeeded")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Pending Eventbrite draft" })).toBeInTheDocument();
   expect(startHermesRun).not.toHaveBeenCalled();
+});
+
+test("shows saved Eventbrite and Iterable intents in their respective owner sections", async () => {
+  vi.mocked(getHermesRun).mockResolvedValue({ ...status, status: "succeeded", pending_operation_count: 2 });
+  vi.mocked(getPendingOperations).mockResolvedValue([operation, {
+    ...operation, operation_id: "4d26a5f8-9532-469f-8b9c-dd003bdfb94c", provider: "iterable",
+    operation_kind: "create_iterable_email_draft",
+  }]);
+  render(<HermesRunPanel {...props} enabled={false} resumeRunId={runId} />);
+  await flush();
+  const email = within(screen.getByRole("region", { name: "Emails" }));
+  const hermes = within(screen.getByRole("region", { name: "Generate with Hermes" }));
+  expect(email.getByRole("heading", { name: "Pending Iterable email draft" })).toBeInTheDocument();
+  expect(email.queryByRole("heading", { name: "Pending Eventbrite draft" })).not.toBeInTheDocument();
+  expect(hermes.getByRole("heading", { name: "Pending Eventbrite draft" })).toBeInTheDocument();
+  expect(hermes.queryByRole("heading", { name: "Pending Iterable email draft" })).not.toBeInTheDocument();
 });
 
 test("retries an uncertain start with the same idempotency key", async () => {

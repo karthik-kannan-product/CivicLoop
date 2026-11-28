@@ -86,66 +86,75 @@ function Workspace({ sessionUser, onLogout }: { sessionUser?: SessionUser; onLog
         sessionUser={sessionUser}
         ownerEvent={ownerEvent}
       />
-      <main className="workspace">
-        {error && <div className="inline-error" role="alert">{error}</div>}
-        {sessionUser?.role === "approver" && (
-          <section className="monitoring-summary" aria-labelledby="monitoring-title">
-            <p className="eyebrow">Approval and monitoring</p>
-            <h1 id="monitoring-title">Approver dashboard</h1>
-            <p>Review the locked package, agent evidence, and durable audit trail before deciding.</p>
-          </section>
+      <div className={ownerCanEdit ? "workspace-layout" : undefined}>
+        {ownerCanEdit && (
+          <nav className="workspace-nav" aria-label="Owner workspace">
+            <a href="#events">Events</a>
+            <a href="#emails">Emails</a>
+            <a href="#hermes">Hermes</a>
+          </nav>
         )}
-        {isOperator && sessionUser?.administrator && <EventStartPanel onStarted={setState} />}
-        <EventBrief
-          state={state}
-          isOperator={Boolean(isOperator)}
-          busy={busy}
-          onRun={() => void mutate(`/api/v1/workflows/${workflowId}/runs`)}
-          onResolve={(answers) => void mutate(`/api/v1/workflows/${workflowId}/answers`, answers)}
-          ownerEvent={ownerEvent}
-          onSaveFacts={ownerCanEdit ? (facts) => void mutate(`/api/v1/workflows/${workflowId}/facts`, facts) : undefined}
-        />
-        <LaneBoard campaignPackage={state.workflow.package} ownerEvent={ownerEvent} />
-        {isOperator && sessionUser?.administrator && (
-          <HermesRunPanel
-            key={`${workflowId}:${state.event.revision.id}`}
-            workflowId={workflowId}
-            revisionId={state.event.revision.id}
-            resumeRunId={state.hermes_run_id}
-            authorized
-            enabled={sessionUser.hermes_enabled === true}
-            ready={["ready_for_review", "in_review"].includes(state.workflow.status)
-              && (!ownerEvent || (state.workflow.package?.schema_id === "owner_event_draft_v1"
-                && Boolean(state.workflow.package_hash)))}
-          />
-        )}
-        {state.workflow.package && (
-          <ReviewPackage
-            campaignPackage={state.workflow.package}
-            evaluation={state.evaluation}
-            canEvaluate={Boolean(sessionUser?.administrator && !ownerEvent)}
+        <main className="workspace">
+          {error && <div className="inline-error" role="alert">{error}</div>}
+          {sessionUser?.role === "approver" && (
+            <section className="monitoring-summary" aria-labelledby="monitoring-title">
+              <p className="eyebrow">Approval and monitoring</p>
+              <h1 id="monitoring-title">Approver dashboard</h1>
+              <p>Review the locked package, agent evidence, and durable audit trail before deciding.</p>
+            </section>
+          )}
+          {isOperator && sessionUser?.administrator && <EventStartPanel onStarted={setState} />}
+          <EventBrief
+            state={state}
+            isOperator={Boolean(isOperator)}
             busy={busy}
-            onEvaluate={() => void mutate(`/api/v1/workflows/${workflowId}/evaluations`)}
+            onRun={() => void mutate(`/api/v1/workflows/${workflowId}/runs`)}
+            onResolve={(answers) => void mutate(`/api/v1/workflows/${workflowId}/answers`, answers)}
+            ownerEvent={ownerEvent}
+            onSaveFacts={ownerCanEdit ? (facts) => void mutate(`/api/v1/workflows/${workflowId}/facts`, facts) : undefined}
           />
-        )}
-        {!ownerEvent && <DecisionPanel
-          state={state}
-          actor={actor}
-          busy={busy}
-          onSubmit={() => void mutate(`/api/v1/workflows/${workflowId}/submit`)}
-          onApprove={() => void mutate(`/api/v1/approvals/${state.approval?.id}/decision`, {
-            decision: "approve",
-            package_hash: state.approval?.package_hash ?? "",
-          })}
-          onReject={(reason) => void mutate(`/api/v1/approvals/${state.approval?.id}/decision`, {
-            decision: "reject",
-            package_hash: state.approval?.package_hash ?? "",
-            reason,
-          })}
-        />}
-        <CompletionPanel state={state} />
-        <Timeline items={state.timeline} />
-      </main>
+          <LaneBoard campaignPackage={state.workflow.package} ownerEvent={ownerEvent} />
+          {isOperator && sessionUser?.administrator && (
+            <HermesRunPanel
+              key={`${workflowId}:${state.event.revision.id}`}
+              workflowId={workflowId}
+              revisionId={state.event.revision.id}
+              resumeRunId={state.hermes_run_id}
+              authorized
+              enabled={sessionUser.hermes_enabled === true}
+              ready={["ready_for_review", "in_review"].includes(state.workflow.status)
+                && (!ownerEvent || (state.workflow.package?.schema_id === "owner_event_draft_v1"
+                  && Boolean(state.workflow.package_hash)))}
+            />
+          )}
+          {state.workflow.package && (
+            <ReviewPackage
+              campaignPackage={state.workflow.package}
+              evaluation={state.evaluation}
+              canEvaluate={Boolean(sessionUser?.administrator && !ownerEvent)}
+              busy={busy}
+              onEvaluate={() => void mutate(`/api/v1/workflows/${workflowId}/evaluations`)}
+            />
+          )}
+          {!ownerEvent && <DecisionPanel
+            state={state}
+            actor={actor}
+            busy={busy}
+            onSubmit={() => void mutate(`/api/v1/workflows/${workflowId}/submit`)}
+            onApprove={() => void mutate(`/api/v1/approvals/${state.approval?.id}/decision`, {
+              decision: "approve",
+              package_hash: state.approval?.package_hash ?? "",
+            })}
+            onReject={(reason) => void mutate(`/api/v1/approvals/${state.approval?.id}/decision`, {
+              decision: "reject",
+              package_hash: state.approval?.package_hash ?? "",
+              reason,
+            })}
+          />}
+          <CompletionPanel state={state} />
+          <Timeline items={state.timeline} />
+        </main>
+      </div>
     </div>
   );
 }

@@ -18,23 +18,25 @@ export function publicEventFacts(form: HTMLFormElement): Record<string, string> 
   return Object.fromEntries(eventFactFields.map(({ name }) => [name, String(data.get(name) ?? "").trim()]));
 }
 
-export function EventFactsFields({ facts = {}, disabled = false }: {
+export function EventFactsFields({ facts = {}, disabled = false, allowMissingSignupUrl = false }: {
   facts?: Record<string, string | number | boolean>;
   disabled?: boolean;
+  allowMissingSignupUrl?: boolean;
 }) {
   return (
     <fieldset className="event-facts-fields" disabled={disabled}>
       <legend>Public event facts</legend>
       {eventFactFields.map((field) => (
         <label key={field.name} className={field.name === "access_instructions" ? "event-facts-fields__wide" : undefined}>
-          <span>{field.label}</span>
+          <span>{field.label}{field.name === "signup_url" && allowMissingSignupUrl ? " (if known)" : ""}</span>
           {field.name === "access_instructions" ? (
             <textarea name={field.name} defaultValue={String(facts[field.name] ?? "")} maxLength={field.maxLength} rows={3} required />
           ) : (
             <input name={field.name} defaultValue={String(facts[field.name] ?? "")}
               type={"type" in field ? field.type : "text"}
               maxLength={"maxLength" in field ? field.maxLength : undefined}
-              placeholder={"placeholder" in field ? field.placeholder : undefined} required />
+              placeholder={"placeholder" in field ? field.placeholder : undefined}
+              required={field.name !== "signup_url" || !allowMissingSignupUrl} />
           )}
         </label>
       ))}
