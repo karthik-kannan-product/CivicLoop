@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from django.conf import settings
 from django.utils import timezone
 
-from agents.capabilities import TOOLS
+from agents.capabilities import revision_tools
 from agents.model_options import admitted_route
 from agents.models import BudgetReservation, WorkflowCapability
 
@@ -194,6 +194,7 @@ class HermesClient:
 
     def _load_capability(self, run, capability):
         binding = run.hermes_binding
+        expected_tools = revision_tools(run.event_revision)
         record = WorkflowCapability.objects.filter(
             token_digest=hashlib.sha256(capability.encode()).hexdigest(),
             workflow_id=run.workflow_id,
@@ -208,8 +209,8 @@ class HermesClient:
         if (
             record is None
             or not isinstance(record.tools, list)
-            or len(record.tools) != len(TOOLS)
-            or set(record.tools) != TOOLS
+            or len(record.tools) != len(expected_tools)
+            or set(record.tools) != expected_tools
         ):
             raise SafeRunFailure()
         return record.expires_at

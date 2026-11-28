@@ -200,13 +200,39 @@ def test_sandbox_answers_cannot_revise_owner_event(owner_lane, source):
     assert workflow.revision.source_snapshot_id == original_source
 
 
-def test_owner_worker_success_and_no_provider_execution(owner_lane, monkeypatch):
-    run = queue(owner_lane, ready(owner_lane))
+@pytest.mark.parametrize(
+    ("source", "tools"),
+    [
+        ("manual", ("request_eventbrite_draft", "request_iterable_drafts")),
+        ("new", ("request_eventbrite_draft",)),
+        ("imported", ("request_iterable_drafts",)),
+    ],
+)
+def test_owner_worker_success_and_no_provider_execution(owner_lane, monkeypatch, source, tools):
+    from agents.capabilities import AuthorizationDenied
+    from agents.models import DraftOperation
+    from integrations.models import DraftExecution
+    from launchloop.pilot import refresh_eventbrite_events, select_eventbrite_event
+
+    from tests.launchloop.test_eventbrite_pilot import FakeEventbriteReader, event
+
+    if source == "manual":
+        workflow = ready(owner_lane)
+    elif source == "new":
+        workflow = start_manual_event({**FACTS, "signup_url": ""}, owner_lane[2])
+        run_workflow(workflow.pk, owner_lane[2])
+    else:
+        source_id = refresh_eventbrite_events(reader=FakeEventbriteReader((event(),)))[0]["id"]
+        workflow = select_eventbrite_event(source_id, owner_lane[2])
+        workflow = update_event_facts(workflow.pk, FACTS, owner_lane[2])
+        run_workflow(workflow.pk, owner_lane[2])
+    workflow.refresh_from_db()
+    run = queue(owner_lane, workflow)
 
     class CompleteClient(FakeClient):
         def execute(self, run, *, capability, should_cancel):
             result = super().execute(run, capability=capability, should_cancel=should_cancel)
-            for tool in ("request_eventbrite_draft", "request_iterable_drafts"):
+            def request(tool):
                 mcp.dispatch_mcp_tool(
                     tool_name=tool,
                     service_identity="synthetic-broker-identity",
@@ -221,6 +247,12 @@ def test_owner_worker_success_and_no_provider_execution(owner_lane, monkeypatch)
                         "proposal_id": result["proposal_references"][0]["proposal_id"],
                     },
                 )
+            for tool in ("request_eventbrite_draft", "request_iterable_drafts"):
+                if tool in tools:
+                    request(tool)
+                else:
+                    with pytest.raises(AuthorizationDenied):
+                        request(tool)
             return result
 
     monkeypatch.setattr(mcp, "authenticate_service", lambda identity: None)
@@ -229,8 +261,11 @@ def test_owner_worker_success_and_no_provider_execution(owner_lane, monkeypatch)
     run.refresh_from_db()
     assert run.status == "succeeded"
     assert run.control.capability.revoked_at is not None
-    from integrations.models import DraftExecution
-
+    providers = {
+        "eventbrite" if tool == "request_eventbrite_draft" else "iterable" for tool in tools
+    }
+    actual = DraftOperation.objects.filter(workflow=workflow).values_list("provider", flat=True)
+    assert set(actual) == providers
     assert not DraftExecution.objects.exists()
 
 

@@ -147,7 +147,7 @@ def test_success_capability_scope_and_terminal_retry(inputs, monkeypatch):
     cap = WorkflowCapability.objects.get(correlation_id=run.hermes_binding.correlation_id)
     assert cap.revoked_at
     assert cap.expires_at - cap.issued_at <= timedelta(seconds=300)
-    assert set(cap.tools) == set(tasks.TOOLS)
+    assert set(cap.tools) == tasks.revision_tools(run.event_revision)
     tasks.execute_hermes_run(str(run.id))
     assert client.calls == 1
     assert list(run.events.values_list("sequence", flat=True)) == [1, 2, 3]

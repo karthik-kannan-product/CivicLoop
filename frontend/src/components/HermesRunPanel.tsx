@@ -10,6 +10,7 @@ type Props = {
   authorized: boolean;
   enabled: boolean;
   ready: boolean;
+  eventbriteFirst?: boolean;
 };
 
 const fallback = "Hermes is unavailable. You can continue with the deterministic workflow.";
@@ -29,7 +30,7 @@ function modelKey(option: HermesModelOption) {
   return `${option.profile_id}:${option.revision}`;
 }
 
-export function HermesRunPanel({ workflowId, revisionId, resumeRunId, authorized, enabled, ready }: Props) {
+export function HermesRunPanel({ workflowId, revisionId, resumeRunId, authorized, enabled, ready, eventbriteFirst }: Props) {
   const titleId = useId();
   const [runId, setRunId] = useState<string | null>(null);
   const [status, setStatus] = useState<HermesRunStatus | null>(null);
@@ -213,7 +214,7 @@ export function HermesRunPanel({ workflowId, revisionId, resumeRunId, authorized
         <div className="section-heading">
           <div><p className="eyebrow">Optional generation</p><h2 id={titleId}>Generate with Hermes</h2></div>
           <button type="button" onClick={() => { void start(); }} disabled={!available || starting || Boolean(runId && !finished)}>
-            {starting ? "Starting Hermes…" : "Generate with Hermes"}
+            {starting ? "Starting Hermes…" : eventbriteFirst ? "Prepare Eventbrite draft with Hermes" : "Generate with Hermes"}
           </button>
         </div>
         {models.length > 0 && <label className="hermes-model-choice">Model for the next run
@@ -254,7 +255,9 @@ export function HermesRunPanel({ workflowId, revisionId, resumeRunId, authorized
       </section>
       <section className="review-package" id="emails" aria-labelledby="owner-emails-title">
         <h2 id="owner-emails-title">Emails</h2>
-        <p>Review invitation and reminder drafts for the selected event.</p>
+        <p>{eventbriteFirst
+          ? "Create the unpublished Eventbrite draft first. Open it from Events → Eventbrite drafts and confirm its signup URL before preparing emails."
+          : "Review invitation and reminder drafts for the selected event."}</p>
         <PendingOperationsPanel
           operations={operations.filter((operation) => operation.provider === "iterable")}
           runId={runId ?? undefined}

@@ -74,6 +74,11 @@ function Workspace({ sessionUser, onLogout }: { sessionUser?: SessionUser; onLog
   const ownerEvent = ["manual", "eventbrite"].includes(state.event.revision.source_kind ?? "")
     || state.workflow.package?.schema_id === "owner_event_draft_v1";
   const ownerCanEdit = Boolean(sessionUser?.administrator && isOperator);
+  const packageData = state.workflow.package;
+  const eventbriteFirst = state.event.revision.source_kind === "manual"
+    && state.workflow.status === "needs_input"
+    && packageData?.schema_id === "owner_event_draft_v1"
+    && packageData.missing_fields.length === 1 && packageData.missing_fields[0] === "signup_url";
 
   return (
     <div className="app-shell">
@@ -126,9 +131,10 @@ function Workspace({ sessionUser, onLogout }: { sessionUser?: SessionUser; onLog
               resumeRunId={state.hermes_run_id}
               authorized
               enabled={sessionUser.hermes_enabled === true}
-              ready={["ready_for_review", "in_review"].includes(state.workflow.status)
+              eventbriteFirst={eventbriteFirst}
+              ready={Boolean((eventbriteFirst || ["ready_for_review", "in_review"].includes(state.workflow.status))
                 && (!ownerEvent || (state.workflow.package?.schema_id === "owner_event_draft_v1"
-                  && Boolean(state.workflow.package_hash)))}
+                  && state.workflow.package_hash)))}
             />
           )}
           {state.workflow.package && (

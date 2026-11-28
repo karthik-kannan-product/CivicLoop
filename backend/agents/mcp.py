@@ -10,10 +10,17 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from launchloop.models import AuditEvent, Workflow
-from launchloop.owner_events import source_kind
+from launchloop.owner_events import draft_scope, source_kind
 from observability.runtime import get_runtime
 
-from agents.capabilities import AUDIENCE, TOOLS, AuthorizationDenied, token_digest, verify_token
+from agents.capabilities import (
+    AUDIENCE,
+    TOOLS,
+    AuthorizationDenied,
+    revision_tools,
+    token_digest,
+    verify_token,
+)
 from agents.models import DraftOperation, MCPInvocation, MCPSubmission, WorkflowCapability
 from agents.telemetry import mcp_trace_binding
 from agents.tool_schemas import (
@@ -320,6 +327,7 @@ def _execute(tool, arguments, record, workflow):
         return {
             "policy_version": "mcp-drafts-v1",
             "provider_execution_allowed": False,
+            "draft_scope": draft_scope(workflow.revision),
             "approval_required": "four_eyes_exact_revision_and_action_digest"
             if source_kind(workflow.revision) == "synthetic"
             else "owner_exact_revision_and_action_digest_audience_policy_review",
@@ -369,6 +377,8 @@ def _execute(tool, arguments, record, workflow):
             if source_kind(workflow.revision) == "synthetic"
             else "owner_exact_draft_approval_and_deferred_audience_policy",
         }
+    if tool not in revision_tools(workflow.revision):
+        raise _BrokerDenial("capability_scope")
     provider = "eventbrite" if tool == "request_eventbrite_draft" else "iterable"
     kinds = (
         ["create_eventbrite_draft"]

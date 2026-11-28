@@ -10,6 +10,7 @@ from django.core import signing
 from django.db import transaction
 from django.utils import timezone
 from launchloop.models import AuditEvent, DemoActor, Workflow
+from launchloop.owner_events import draft_scope
 
 from agents.models import WorkflowCapability
 from agents.tool_schemas import bounded_json
@@ -27,6 +28,15 @@ TOOLS = frozenset(
         "get_operation_status",
     }
 )
+
+
+def revision_tools(revision):
+    scope = draft_scope(revision)
+    if scope == "eventbrite_only":
+        return TOOLS - {"request_iterable_drafts"}
+    if scope == "emails_only":
+        return TOOLS - {"request_eventbrite_draft"}
+    return TOOLS
 
 
 class AuthorizationDenied(Exception):
