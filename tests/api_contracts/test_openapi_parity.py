@@ -33,6 +33,12 @@ def test_openapi_documents_every_current_application_endpoint() -> None:
         specification = yaml.safe_load(source)
 
     assert set(specification["paths"]) == {
+        "/api/v1/evaluation-cases",
+        "/api/v1/evaluation-cases/{caseVersion}/attempts",
+        "/api/v1/evaluation-cases/{caseVersion}/run",
+        "/api/v1/evaluation-cases/{caseVersion}/guardrail",
+        "/api/v1/owner-monitoring",
+        "/api/v1/hermes-models",
         "/api/v1/agent-runs/{runId}/pending-operations/{intentId}/iterable-review",
         "/api/v1/agent-runs/{runId}/pending-operations/{intentId}/iterable-campaign-review",
         "/api/v1/iterable-template-executions/{operationId}",
