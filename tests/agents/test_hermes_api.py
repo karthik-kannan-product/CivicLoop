@@ -73,6 +73,34 @@ def test_owner_start_is_closed_queued_schema_and_no_external_action(owner, input
     assert not DraftOperation.objects.exists()
 
 
+def test_owner_monitoring_counts_bounded_runs_and_omits_contents(owner, inputs, settings):
+    client = owner[0]
+    path = "/api/v1/owner-monitoring"
+    assert Client().get(path).status_code == 401
+    assert client.get(path + "?days=365").status_code == 400
+    settings.CIVICLOOP_PHOENIX_URL = "https://phoenix.example.test/"
+    run = accepted(owner, inputs)
+    now = timezone.now()
+    AgentRun.objects.filter(pk=run.pk).update(
+        status="succeeded", started_at=now - timedelta(milliseconds=350), finished_at=now,
+        trace_id="a" * 32, input_tokens=19, output_tokens=3, cost_microusd=150,
+    )
+    response = client.get(path + "?days=14")
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    report = response.json()
+    assert report["hermes"]["outcomes"] == {"succeeded": 1}
+    assert report["hermes"]["tokens"] == 22
+    assert report["hermes"]["mean_latency_ms"] == 350
+    assert len(report["hermes"]["days"]) == 14
+    assert report["evaluations"]["mean_latency_ms"] is None
+    assert report["recent"][0]["trace_id"] == "a" * 32
+    assert set(report["recent"][0]) == {
+        "id", "kind", "created_at", "status", "model", "latency_ms", "trace_id",
+    }
+    assert report["phoenix_url"] == "https://phoenix.example.test/"
+
+
 @pytest.mark.parametrize(
     "identity,expected",
     [("anonymous", 401), ("operator", 403), ("approver", 403), ("recovery", 403)],

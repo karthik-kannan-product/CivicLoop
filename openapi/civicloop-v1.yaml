@@ -23,6 +23,24 @@ tags:
 - name: Approvals
 - name: Health
 paths:
+  /api/v1/owner-monitoring:
+    get:
+      operationId: getOwnerMonitoring
+      tags: [Agent observability]
+      summary: Read bounded, content-free owner run metrics and recent trace references
+      parameters:
+      - name: days
+        in: query
+        schema: {type: integer, enum: [7, 14, 30], default: 7}
+      responses:
+        '200':
+          description: UTC daily counts, outcomes, token use, cost and mean latency for Hermes and evaluations.
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
   /api/v1/evaluation-cases:
     get:
       tags: [Owner evaluations]

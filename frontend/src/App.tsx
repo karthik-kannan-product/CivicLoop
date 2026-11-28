@@ -7,6 +7,7 @@ import { EvaluationWorkspace } from "./components/EvaluationWorkspace";
 import { EventBrief } from "./components/EventBrief";
 import { EventStartPanel } from "./components/EventStartPanel";
 import { LaneBoard } from "./components/LaneBoard";
+import { OwnerMonitoring } from "./components/OwnerMonitoring";
 import { HermesRunPanel } from "./components/HermesRunPanel";
 import { ReviewPackage } from "./components/ReviewPackage";
 import { Timeline } from "./components/Timeline";
@@ -91,6 +92,7 @@ function Workspace({ sessionUser, onLogout }: { sessionUser?: SessionUser; onLog
         {ownerCanEdit && (
           <nav className="workspace-nav" aria-label="Owner workspace">
             <a href="#evaluations">Evaluations</a>
+            <a href="#monitoring">Monitoring</a>
             <a href="#events">Events</a>
             <a href="#emails">Emails</a>
             <a href="#hermes">Hermes</a>
@@ -156,6 +158,7 @@ function Workspace({ sessionUser, onLogout }: { sessionUser?: SessionUser; onLog
           <CompletionPanel state={state} />
           <Timeline items={state.timeline} />
           {ownerCanEdit && <EvaluationWorkspace />}
+          {ownerCanEdit && <OwnerMonitoring />}
         </main>
       </div>
     </div>
