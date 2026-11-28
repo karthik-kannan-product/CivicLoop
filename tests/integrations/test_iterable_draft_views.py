@@ -5,7 +5,7 @@ import pytest
 from django.contrib.auth.models import AnonymousUser
 from django.middleware.csrf import CsrfViewMiddleware
 from integrations import iterable_views as views
-from integrations.models import DraftExecution, TemplateExecution
+from integrations.models import DraftExecution, EncryptedSecret, TemplateExecution
 from jsonschema import Draft202012Validator, FormatChecker
 
 from tests.integrations.test_draft_operations import accepted as accepted
@@ -116,6 +116,59 @@ def test_template_exact_review_and_no_campaign_before_confirmed_template(iterabl
         == 200
     )
     assert TemplateExecution.objects.get(pk=data["operation_id"]).receipt is None
+
+
+def test_destination_is_bound_to_review_and_rotated_key_cannot_dispatch(
+    iterable_accepted, monkeypatch
+):
+    secrets = {
+        name: EncryptedSecret.objects.create(
+            provider="iterable", scope=f"iterable_{name}", ciphertext=b"x", nonce=b"0" * 12,
+            key_id="test-key",
+        )
+        for name in ("sandbox", "production")
+    }
+    destinations = {
+        name: {"project_id": project, "region": "us", "credential_id": str(secrets[name].pk)}
+        for name, project in (("sandbox", 100), ("production", 200))
+    }
+    monkeypatch.setenv("CIVICLOOP_ITERABLE_DESTINATIONS", json.dumps(destinations))
+    monkeypatch.setenv("CIVICLOOP_ITERABLE_DRAFT_WRITE_ENABLED", "true")
+    get_review = prepare(iterable_accepted, request(iterable_accepted))
+    assert get_review.status_code == 200
+    data = json.loads(get_review.content)
+    validate_contract(data, "Preparation")
+    assert {row["project_id"] for row in data["destinations"]} == {100, 200}
+    assert str(secrets["production"].pk) not in get_review.content.decode()
+
+    def post(body):
+        return prepare(iterable_accepted, request(iterable_accepted, "post", body))
+
+    assert post(FIELDS).status_code == 403
+    body = {**FIELDS, "environment": "production", "project_id": 200}
+    validate_contract(body, "TemplateRequest")
+    assert post({**body, "project_id": 100}).status_code == 403
+    response = post(body)
+    assert response.status_code == 201
+    data = json.loads(response.content)
+    validate_contract(data, "TemplateExecution")
+    operation = TemplateExecution.objects.get(pk=data["operation_id"])
+    assert data["provider_configuration"]["destination"] == {
+        "environment": "production", "project_id": 200,
+    }
+    assert operation.provider_configuration["destination"]["credential_version"] == 1
+    assert str(secrets["production"].pk) not in response.content.decode()
+    assert post({**body, "environment": "sandbox", "project_id": 100}).status_code == 403
+    approval = {"review_digest": data["review_digest"], "revision_id": data["revision_id"]}
+    assert views.template_approve(
+        request(iterable_accepted, "post", approval), operation.pk,
+    ).status_code == 200
+    EncryptedSecret.objects.filter(pk=secrets["production"].pk).update(version=2)
+    assert views.template_execute(
+        request(iterable_accepted, "post"), operation.pk,
+    ).status_code == 403
+    operation.refresh_from_db()
+    assert operation.status == "approved" and operation.claimed_at is None
 
 
 def test_server_pins_template_and_false_schedule_no_intent_mutation(iterable_accepted, monkeypatch):

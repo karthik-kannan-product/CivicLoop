@@ -7,6 +7,7 @@ from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 
 from integrations import draft_operations as ledger
 from integrations.draft_views import _body, _owner, _response
+from integrations.iterable_destinations import destination_options
 from integrations.iterable_drafts import IterableDraftError
 from integrations.models import DraftExecution, TemplateExecution
 
@@ -77,6 +78,12 @@ def _operation(request, operation_id, model):
 
 
 def _serialize(operation):
+    config = operation.provider_configuration
+    public_config = {key: value for key, value in config.items() if key != "destination"}
+    if destination := config.get("destination"):
+        public_config["destination"] = {
+            key: destination[key] for key in ("environment", "project_id")
+        }
     return {
         "operation_id": str(operation.pk),
         "intent_id": str(operation.intent_id),
@@ -86,7 +93,7 @@ def _serialize(operation):
         "request_digest": operation.request_digest,
         "status": operation.status,
         "payload": operation.payload,
-        "provider_configuration": operation.provider_configuration,
+        "provider_configuration": public_config,
         "provider_id": operation.provider_id or None,
         "receipt": operation.receipt,
         "step": "template" if isinstance(operation, TemplateExecution) else "campaign",
@@ -97,7 +104,9 @@ def _serialize(operation):
 def prepare(request, run_id, intent_id):
     intent, run, _ = _intent(request, run_id, intent_id)
     if request.method == "POST":
-        fields = _body(request, ["sender", "region"])
+        fields = _body(request, ["sender", "region"], optional=["environment", "project_id"])
+        if ("environment" in fields) != ("project_id" in fields):
+            raise ValueError
         operation = ledger.submit_template(
             user=request.user, intent_id=intent.pk, run_id=run.pk, **fields
         )
@@ -120,6 +129,7 @@ def prepare(request, run_id, intent_id):
             "kind": kind,
             "subject": content["subject"],
             "body": content["body"],
+            "destinations": destination_options(),
             "template_execution": _serialize(template) if template else None,
             "campaign_execution": _serialize(campaign) if campaign else None,
         }
@@ -149,6 +159,11 @@ def prepare_campaign(request, run_id, intent_id):
         provider_configuration={
             "region": template.provider_configuration["region"],
             "expected_template_digest": template.receipt["readback_digest"],
+            **(
+                {"destination": template.provider_configuration["destination"]}
+                if "destination" in template.provider_configuration
+                else {}
+            ),
         },
     )
     return _response(_serialize(operation), 201)

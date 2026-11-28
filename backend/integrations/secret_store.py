@@ -324,7 +324,8 @@ class PostgresSecretStore(SecretStore):
             import os
 
             from integrations.draft_operations import validate_execution
-            from integrations.models import DraftExecution, IntegrationConnection, TemplateExecution
+            from integrations.iterable_destinations import credential_for
+            from integrations.models import DraftExecution, TemplateExecution
 
             if (
                 not isinstance(reference, SecretReference)
@@ -335,13 +336,6 @@ class PostgresSecretStore(SecretStore):
                 or os.environ.get("CIVICLOOP_ITERABLE_DRAFT_WRITE_ENABLED") != "true"
             ):
                 raise SecretUnavailable()
-            healthy = IntegrationConnection.objects.filter(
-                provider="iterable",
-                state="healthy",
-                secret_id=reference.id,
-                secret__version=reference.version,
-                secret__status="active",
-            ).first()
             session = AdministratorSession.objects.filter(
                 id=caller_id,
                 profile__status=AdministratorProfile.Status.ACTIVE,
@@ -352,7 +346,7 @@ class PostgresSecretStore(SecretStore):
                 absolute_expires_at__gt=timezone.now(),
                 mfa_verified_at__isnull=False,
             ).first()
-            if healthy is None or session is None:
+            if session is None:
                 raise SecretUnavailable()
             model = TemplateExecution if execution_kind == "template" else DraftExecution
             operations = model.objects.filter(
@@ -370,9 +364,7 @@ class PostgresSecretStore(SecretStore):
             try:
                 for operation in operations:
                     validate_execution(operation, require_live_approval=False)
-                    if operation.provider_configuration.get("region") != healthy.configuration.get(
-                        "region"
-                    ):
+                    if reference != credential_for(operation.provider_configuration):
                         raise SecretUnavailable()
             except Exception:
                 raise SecretUnavailable() from None

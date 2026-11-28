@@ -48,7 +48,26 @@
             "us",
             "eu"
           ]
+        },
+        "environment": {
+          "enum": [
+            "sandbox",
+            "production"
+          ]
+        },
+        "project_id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
         }
+      },
+      "dependentRequired": {
+        "environment": [
+          "project_id"
+        ],
+        "project_id": [
+          "environment"
+        ]
       }
     },
     "CampaignRequest": {
@@ -345,6 +364,9 @@
                 "us",
                 "eu"
               ]
+            },
+            "destination": {
+              "$ref": "#/$defs/Destination"
             }
           }
         }
@@ -491,6 +513,9 @@
             "expected_template_digest": {
               "type": "string",
               "pattern": "^[a-f0-9]{64}$"
+            },
+            "destination": {
+              "$ref": "#/$defs/Destination"
             }
           }
         }
@@ -546,6 +571,63 @@
               "type": "null"
             }
           ]
+        },
+        "destinations": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "environment",
+              "project_id",
+              "region",
+              "available"
+            ],
+            "properties": {
+              "environment": {
+                "enum": [
+                  "sandbox",
+                  "production"
+                ]
+              },
+              "project_id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "region": {
+                "enum": [
+                  "us",
+                  "eu"
+                ]
+              },
+              "available": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "Destination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "environment",
+        "project_id"
+      ],
+      "properties": {
+        "environment": {
+          "enum": [
+            "sandbox",
+            "production"
+          ]
+        },
+        "project_id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
         }
       }
     }

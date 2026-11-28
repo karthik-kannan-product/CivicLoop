@@ -26,6 +26,7 @@ TIMEOUT_SECONDS = 5
 MAX_RESPONSE_BYTES = 256 * 1024
 MAX_REQUEST_BYTES = 16 * 1024
 _FIELDS = {"name", "templateId", "listIds", "suppressionListIds", "scheduleSend"}
+PROJECT_IDENTITY_PATH = "/api/metadata/civicloop/draftProject"
 _CONTENT_FIELDS = {
     "fromEmail",
     "fromName",
@@ -180,6 +181,8 @@ class IterableDraftAdapter:
             and re.fullmatch(r"/api/campaigns/[1-9][0-9]{0,18}", path)
             or method == "GET"
             and re.fullmatch(r"/api/templates/email/get\?templateId=[1-9][0-9]{0,18}", path)
+            or method == "GET"
+            and path in {PROJECT_IDENTITY_PATH, "/api/lists"}
         ):
             raise IterableDraftError("invalid_request")
         if method == "POST":
@@ -228,6 +231,27 @@ class IterableDraftAdapter:
             headers.clear()
             request.headers.clear()
             request.unredirected_hdrs.clear()
+
+    def verify_project(self, token, region, project):
+        environment, project_id = project
+        evidence = self._request("GET", PROJECT_IDENTITY_PATH, token, region=region)
+        value = evidence.get("value")
+        if (
+            evidence.get("table") != "civicloop"
+            or evidence.get("key") != "draftProject"
+            or type(value) is not dict
+            or type(value.get("projectId")) is not int
+            or value != {"projectId": project_id, "environment": environment}
+        ):
+            raise IterableDraftError("project_mismatch")
+
+    def _verify_lists(self, token, region, payload):
+        lists = self._request("GET", "/api/lists", token, region=region).get("lists")
+        if type(lists) is not list:
+            raise IterableDraftError("invalid_response")
+        actual = {row["id"] for row in lists if type(row) is dict and type(row.get("id")) is int}
+        if not set(payload["listIds"] + payload["suppressionListIds"]) <= actual:
+            raise IterableDraftError("audience_mismatch")
 
     @staticmethod
     def _token(
@@ -341,11 +365,15 @@ class IterableDraftAdapter:
         payload: object,
         expected_template_digest: str,
         region: str = "us",
+        project: tuple[str, int] | None = None,
     ) -> IterableDraftReceipt:
         validated = validate_payload(payload)
         digest = compute_request_digest(region, validated, expected_template_digest)
 
         def execute(token: str) -> IterableDraftReceipt:
+            if project is not None:
+                self.verify_project(token, region, project)
+                self._verify_lists(token, region, validated)
             template_digest = self._template(token, region, validated["templateId"])
             if template_digest != expected_template_digest:
                 raise IterableDraftError("stale_template")
@@ -380,6 +408,7 @@ class IterableDraftAdapter:
         request_digest: str,
         expected_template_digest: str,
         region: str = "us",
+        project: tuple[str, int] | None = None,
     ) -> IterableDraftReceipt:
         validated = validate_payload(payload)
         digest = compute_request_digest(region, validated, expected_template_digest)
@@ -392,17 +421,19 @@ class IterableDraftAdapter:
         if not isinstance(campaign_id, str) or not re.fullmatch(r"[1-9][0-9]{0,18}", campaign_id):
             raise IterableDraftError("invalid_request")
         identifier = _identifier(int(campaign_id))
-        return self._token(
-            credential,
-            lambda token: self._confirm(
+        def reconcile_confirmed(token):
+            if project is not None:
+                self.verify_project(token, region, project)
+            return self._confirm(
                 token,
                 region,
                 identifier,
                 validated,
                 digest,
                 expected_template_digest,
-            ),
-        )
+            )
+
+        return self._token(credential, reconcile_confirmed)
 
 
 request_digest = compute_request_digest

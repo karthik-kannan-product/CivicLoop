@@ -458,10 +458,25 @@ def _iterable_enabled():
 
 
 def _iterable_review(operation):
+    from integrations.iterable_destinations import ENVIRONMENTS
+
     revision_digest = validate_intent(operation.intent, operation.run)
     configuration = operation.provider_configuration
     if type(configuration) is not dict:
         raise PermissionDenied("Exact Iterable configuration required.")
+    destination = configuration.get("destination")
+    keys = set(configuration)
+    if "destination" in keys:
+        destination_keys = {"environment", "project_id", "credential_id", "credential_version"}
+        if (
+            type(destination) is not dict
+            or set(destination) != destination_keys
+            or destination["environment"] not in ENVIRONMENTS
+            or type(destination["project_id"]) is not int
+            or type(destination["credential_version"]) is not int
+        ):
+            raise PermissionDenied("Exact Iterable destination required.")
+        keys.remove("destination")
     if (
         operation.action != "create"
         or operation.organization_id
@@ -470,7 +485,7 @@ def _iterable_review(operation):
     ):
         raise PermissionDenied("Iterable only supports create-only operations.")
     if isinstance(operation, TemplateExecution):
-        if set(configuration) != {"region"}:
+        if keys != {"region"}:
             raise PermissionDenied("Exact template region required.")
         payload = operation.payload
         expected = iterable_templates.author_payload(
@@ -485,7 +500,7 @@ def _iterable_review(operation):
             raise PermissionDenied("Template content must match the accepted Hermes proposal.")
         request = iterable_templates.compute_request_digest(configuration["region"], payload)
     else:
-        if set(configuration) != {"region", "expected_template_digest"}:
+        if keys != {"region", "expected_template_digest"}:
             raise PermissionDenied("Exact campaign region and template digest required.")
         template = TemplateExecution.objects.get(intent=operation.intent)
         validate_execution(template, require_live_approval=False)
@@ -494,6 +509,7 @@ def _iterable_review(operation):
             or not template.receipt
             or template.receipt.get("outcome") != "CONFIRMED"
             or template.provider_configuration["region"] != configuration["region"]
+            or template.provider_configuration.get("destination") != destination
             or template.receipt.get("readback_digest") != configuration["expected_template_digest"]
             or type(operation.payload.get("templateId")) is not int
             or str(operation.payload["templateId"]) != template.provider_id
@@ -512,6 +528,7 @@ def _iterable_review(operation):
             "idempotency_key": operation.intent.idempotency_key,
             "step": "template" if isinstance(operation, TemplateExecution) else "campaign",
             "request_digest": request,
+            **({"destination": destination} if destination else {}),
         }
     )
 
@@ -546,8 +563,15 @@ def _new_iterable_operation(*, model, user, intent_id, run_id, payload, configur
 
 
 @transaction.atomic
-def submit_template(*, user, intent_id, run_id, sender, region):
+def submit_template(*, user, intent_id, run_id, sender, region, environment=None, project_id=None):
+    from integrations.iterable_destinations import bind_destination, configured_destinations
+
     intent = DraftOperation.objects.get(pk=intent_id)
+    configuration = {"region": region}
+    if environment is not None or project_id is not None:
+        configuration["destination"] = bind_destination(environment, project_id, region)
+    elif configured_destinations() and not TemplateExecution.objects.filter(intent=intent).exists():
+        raise PermissionDenied("Select the exact Iterable project for new reviews.")
     try:
         payload = iterable_templates.author_payload(intent, sender)
     except iterable_drafts.IterableDraftError, KeyError, TypeError:
@@ -558,7 +582,7 @@ def submit_template(*, user, intent_id, run_id, sender, region):
         intent_id=intent_id,
         run_id=run_id,
         payload=payload,
-        configuration={"region": region},
+        configuration=configuration,
     )
 
 
@@ -645,6 +669,8 @@ def _execute_iterable(
     store=None,
     reconcile=False,
 ):
+    from integrations.iterable_destinations import credential_for
+
     _iterable_enabled()
     session = _session(user, administrator_session_id)
     if connection.in_atomic_block:
@@ -655,6 +681,8 @@ def _execute_iterable(
         validate_execution(operation, require_live_approval=not reconcile)
         if operation.approver_id != user.pk:
             raise PermissionDenied("Iterable dispatch requires the approving owner.")
+        if "destination" in operation.provider_configuration:
+            credential_for(operation.provider_configuration)
         if reconcile:
             if operation.status not in {"unknown", "executing"} or not operation.claimed_at:
                 raise PermissionDenied("Only a previously claimed write can reconcile.")
@@ -667,10 +695,7 @@ def _execute_iterable(
             operation.claimed_at = timezone.now()
             operation.save()
     try:
-        reference = _reference(Provider.ITERABLE)
-        integration = IntegrationConnection.objects.get(provider=Provider.ITERABLE)
-        if integration.configuration.get("region") != operation.provider_configuration["region"]:
-            raise PermissionDenied("Reviewed region does not match the healthy connection.")
+        reference = credential_for(operation.provider_configuration)
         with (store or PostgresSecretStore()).lease(
             reference,
             caller_id=session.pk,
@@ -687,6 +712,8 @@ def _execute_iterable(
                 "payload": operation.payload,
                 "region": operation.provider_configuration["region"],
             }
+            if destination := operation.provider_configuration.get("destination"):
+                kwargs["project"] = (destination["environment"], destination["project_id"])
             if model is TemplateExecution:
                 client = adapter or iterable_templates.IterableTemplateAdapter()
                 if reconcile:
