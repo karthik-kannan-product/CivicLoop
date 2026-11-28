@@ -19,6 +19,7 @@ export type HermesRunStatus = {
   cancel_requested: boolean;
   proposal_count: number;
   pending_operation_count: number;
+  guardrail_decision_ids?: number[];
 };
 
 export type PendingOperation = {

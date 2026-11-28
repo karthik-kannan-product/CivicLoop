@@ -13,18 +13,19 @@ Use a sidebar for Events, Emails, Hermes, Monitoring, and Evaluations, with a co
 
 ## Implementation notes
 
-- Iterable keys are project-specific. Keep separate credential records and test each project's identity with read-only lookup before enabling its write path. The current implementation has one Iterable connection and binds the request to a region. Add an explicit destination binding to the approval, template, campaign and credential lease. Treat existing operations as legacy records, preserve their digests, and reconcile uncertain outcomes with the original connection. The owner confirmed that both destinations create unscheduled drafts for review.
+- Iterable keys are project-specific. Store separate credentials and verify each project's identity through a read-only lookup. The approval, template, campaign and credential lease bind to the same destination. Earlier operations keep their original digests and remain eligible for reconciliation on their original connection. Both destinations create unscheduled drafts for review.
 - OpenAI's model catalog includes models for different tasks. Show catalog entries with an availability reason where appropriate. Hermes needs per-model support for its request format, output validation, gateway configuration, and cost limits before it can run a listed model.
-- Phoenix stays the full observability and experimentation interface. CivicLoop provides the event-focused daily workflow and links into the corresponding Phoenix traces and experiments. Capture server-enforced guardrail decisions in both the CivicLoop audit and Phoenix telemetry.
+- CivicLoop shows current run summaries and trace references. Use the authenticated Phoenix workspace for detailed traces, datasets, experiments and annotations.
+- Owners can enable a case-insensitive text exclusion from a failed evaluation. CivicLoop records the exact case, evidence and MFA approval, then binds enabled decisions to each new Hermes run. The broker and worker enforce those decisions on proposals. A new decision disables the exclusion for future runs. Audit and trace events record blocks without including the excluded text or proposal.
 - Event creation begins in CivicLoop. A complete new brief can prepare an unpublished Eventbrite draft while the signup URL is still missing. Open the created draft from **Events → Eventbrite drafts** and confirm the signup URL before generating email copy. An imported draft grants Hermes permission to prepare email intents only.
 
 ## Release sequence
 
 1. Deliver owner-only evaluation authoring and runs first. Start with versioned synthetic prompts, case-insensitive include and exclude checks, supplied outputs, enrolled OpenAI profiles, and revision-bound comparison. The existing sidebar, event source controls and separated email review are available on the branch.
 2. Add Monitoring next, then Hermes model selection.
-3. Complete Emails and Events, including the separate Eventbrite-first readiness path.
-4. Add the Iterable destination schema and owner controls with fixtures for two independent projects. Verify that a Sandbox approval cannot release a Production credential, that the campaign uses the template from the same destination, and that a credential rotation after review requires new approval.
-5. Confirm the actual Production project ID, data center, sender, approved audience and suppressions before onboarding its credential. Use a secure admin entry flow and read-only verification before a production draft test.
+3. Complete Emails and Events, including independent Iterable projects and separate Eventbrite-first readiness.
+4. Connect failed evaluation evidence to approval, version history and enforcement of Hermes proposal exclusions.
+5. Confirm the actual Production project ID, data center, sender, approved audience and suppressions before onboarding its credential. Verify the project with a read-only check before exercising the authorized draft flow.
 
 The provider contracts are documented in [Iterable API authentication](https://support.iterable.com/hc/en-us/articles/41044692130196-Getting-Started-with-Iterable-s-API), the [OpenAI model catalog](https://developers.openai.com/api/reference/resources/models/methods/list), and [Arize Phoenix](https://arize.com/docs/phoenix/).
 

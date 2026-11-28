@@ -30,6 +30,12 @@
     },
     "cancel_requested": { "type": "boolean" },
     "proposal_count": { "type": "integer", "minimum": 0, "maximum": 20 },
-    "pending_operation_count": { "type": "integer", "minimum": 0, "maximum": 20 }
+    "pending_operation_count": { "type": "integer", "minimum": 0, "maximum": 20 },
+    "guardrail_decision_ids": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 1 },
+      "maxItems": 16,
+      "uniqueItems": true
+    }
   }
 }

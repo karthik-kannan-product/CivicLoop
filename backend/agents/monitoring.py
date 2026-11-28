@@ -1,6 +1,5 @@
 import re
 from datetime import UTC, datetime, time, timedelta
-from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.db.models import (
@@ -18,6 +17,7 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 from evaluations.models import EvaluationAttempt
+from observability.links import phoenix_url
 
 from agents.models import AgentRun
 from agents.views import _owner_authorized, _problem
@@ -96,17 +96,6 @@ def _recent(query, kind, latency):
     ]
 
 
-def _phoenix_url():
-    value = settings.CIVICLOOP_PHOENIX_URL
-    try:
-        target = urlsplit(value)
-    except ValueError:
-        return None
-    if target.scheme != "https" or not target.hostname or target.username or target.password:
-        return None
-    return value if not target.query and not target.fragment else None
-
-
 @require_GET
 def owner_monitoring(request):
     if (denied := _owner_authorized(request)) is not None:
@@ -157,7 +146,7 @@ def owner_monitoring(request):
             "evaluations": _report(evaluations, evaluation_latency, timestamps),
             "recent": sorted(recent, key=lambda record: record["created_at"], reverse=True)[:12],
             "telemetry_enabled": settings.CIVICLOOP_TELEMETRY_ENABLED,
-            "phoenix_url": _phoenix_url(),
+            "phoenix_url": phoenix_url(),
         },
         headers={"Cache-Control": "no-store"},
     )

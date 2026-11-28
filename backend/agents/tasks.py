@@ -10,6 +10,8 @@ from django.conf import settings
 from django.db import DatabaseError, transaction
 from django.db.models import Max
 from django.utils import timezone
+from evaluations.guardrails import active_rules, blocking_rule
+from evaluations.models import GuardrailRunPolicy
 from launchloop.engine import prepare_package
 from launchloop.models import AuditEvent, DemoActor, Workflow
 from launchloop.owner_events import draft_scope, owner_session, prepare_owner_package, source_kind
@@ -323,6 +325,12 @@ def queue_hermes_run(
             HermesRunBinding.objects.create(
                 run=run, actor=actor, correlation_id=correlation_id, owner_session=session
             )
+            GuardrailRunPolicy.objects.create(
+                run=run,
+                decision_ids=list(
+                    active_rules(actor.user_id).order_by("pk").values_list("pk", flat=True)
+                ),
+            )
             AgentRunControl.objects.create(run=run, lease_expires_at=lease)
             lane.active_run = run
             lane.save(update_fields=["active_run", "updated_at"])
@@ -509,6 +517,9 @@ def _validate_result(run, control, result):
         ):
             raise WorkerFailure("invalid_output")
         validate(proposal.content, PROPOSAL)
+        guardrail = blocking_rule(run.hermes_binding.actor.user_id, proposal.content, run_id=run.pk)
+        if guardrail is not None:
+            raise WorkerFailure("invalid_output")
         proposal_ids.append(proposal.id)
     # Validate every operation of this run, including proposals omitted from the final answer.
     operations = list(DraftOperation.objects.filter(proposal__capability_id=control.capability_id))

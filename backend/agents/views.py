@@ -8,6 +8,7 @@ from django.http import HttpRequest, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_POST
+from evaluations.guardrails import bound_decision_ids
 from identity.models import AdministratorSession
 from launchloop.models import DemoActor, Workflow
 from launchloop.pilot import owner_operator
@@ -302,6 +303,7 @@ def _hermes_status(run: AgentRun) -> dict[str, object]:
         "cancel_requested": bool(control and control.cancel_requested_at),
         "proposal_count": proposals,
         "pending_operation_count": min(20, _accepted_operations(run).count()),
+        "guardrail_decision_ids": bound_decision_ids(run.pk) or [],
     }
 
 

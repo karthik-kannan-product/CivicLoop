@@ -8,8 +8,10 @@ from django.db import transaction
 from django.http import JsonResponse
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
+from observability.links import phoenix_url
 
-from evaluations.models import EvaluationAttempt, EvaluationCaseVersion
+from evaluations.guardrails import MAX_ACTIVE_RULES, active_rules
+from evaluations.models import EvaluationAttempt, EvaluationCaseVersion, GuardrailDecision
 from evaluations.workspace import available_models, run_attempt
 
 CASE_FIELDS = {"title": 120, "prompt": 1500, "required_text": 120, "forbidden_text": 120}
@@ -24,6 +26,8 @@ def _invalid(request, code="evaluation_input_invalid", status=400):
         "evaluation_input_invalid": "Check the synthetic case or candidate and try again.",
         "evaluation_case_missing": "The evaluation case version does not exist.",
         "evaluation_conflict": "Reload before retrying. The case version or run request changed.",
+        "guardrail_evidence_invalid": "Select a failed attempt that found the excluded text.",
+        "guardrail_limit": "Disable an active Hermes guardrail before enabling another.",
     }[code]
     return _problem(request, status, code, "Evaluation workspace", detail)
 
@@ -73,6 +77,17 @@ def _attempt_data(attempt):
     }
 
 
+def _decision_data(decision):
+    return {
+        "id": decision.pk,
+        "enabled": decision.enabled,
+        "revision": decision.case.revision,
+        "forbidden_text": decision.case.forbidden_text,
+        "attempt_id": str(decision.evidence_id),
+        "created_at": decision.created_at.isoformat(),
+    }
+
+
 @require_http_methods(["GET", "POST"])
 @sensitive_post_parameters()
 @sensitive_variables("body", "values")
@@ -84,6 +99,7 @@ def cases(request):
         return _json(
             {
                 "cases": [_case_data(case) for case in owned.order_by("-created_at", "-id")[:50]],
+                "phoenix_url": phoenix_url(),
                 "models": [
                     {
                         "id": profile.pk,
@@ -147,7 +163,68 @@ def attempts(request, case_version):
     if case is None:
         return _invalid(request, "evaluation_case_missing", 404)
     history = case.attempts.select_related("model_profile").order_by("-created_at", "-id")[:30]
-    return _json({"attempts": [_attempt_data(attempt) for attempt in history]})
+    decisions = GuardrailDecision.objects.filter(
+        case__owner=request.user, case__case_id=case.case_id
+    ).select_related("case").order_by("-pk")[:20]
+    return _json({
+        "attempts": [_attempt_data(attempt) for attempt in history],
+        "decisions": [_decision_data(decision) for decision in decisions],
+    })
+
+
+@require_POST
+@sensitive_post_parameters()
+@transaction.atomic
+def guardrail(request, case_version):
+    if (denied := _owner_authorized(request)) is not None:
+        return denied
+    try:
+        body = _body(request)
+        if set(body) != {"enabled", "attempt_id", "previous_id"}:
+            raise ValueError
+        enabled = body["enabled"]
+        previous = body["previous_id"]
+        if type(enabled) is not bool or (previous is not None and type(previous) is not int):
+            raise ValueError
+        attempt_id = uuid.UUID(body["attempt_id"]) if enabled else None
+        if not enabled and body["attempt_id"] is not None:
+            raise ValueError
+    except (ValueError, TypeError, AttributeError):
+        return _invalid(request)
+    get_user_model().objects.select_for_update().get(pk=request.user.pk)
+    owned = EvaluationCaseVersion.objects.filter(owner=request.user)
+    case = owned.filter(pk=case_version).first()
+    if case is None:
+        return _invalid(request, "evaluation_case_missing", 404)
+    family = owned.filter(case_id=case.case_id)
+    latest = GuardrailDecision.objects.filter(case__in=family).order_by("-pk").first()
+    if previous != (latest.pk if latest else None):
+        return _invalid(request, "evaluation_conflict", 409)
+    if enabled:
+        if family.filter(revision__gt=case.revision).exists():
+            return _invalid(request, "evaluation_conflict", 409)
+        evidence = case.attempts.filter(
+            pk=attempt_id, status=EvaluationAttempt.Status.FAILED, forbidden_found=True
+        ).first()
+        if evidence is None or not case.forbidden_text:
+            return _invalid(request, "guardrail_evidence_invalid")
+        if latest and latest.enabled and latest.evidence_id == evidence.pk:
+            return _json(_decision_data(latest))
+        if (latest is None or not latest.enabled) and (
+            active_rules(request.user.pk).count() >= MAX_ACTIVE_RULES
+        ):
+            return _invalid(request, "guardrail_limit", 409)
+    else:
+        if latest is None or not latest.enabled:
+            return _invalid(request, "evaluation_conflict", 409)
+        case, evidence = latest.case, latest.evidence
+    decision = GuardrailDecision.objects.create(
+        case=case,
+        evidence=evidence,
+        enabled=enabled,
+        approval_session=request.administrator_session,
+    )
+    return _json(_decision_data(decision), 201)
 
 
 @transaction.non_atomic_requests

@@ -201,3 +201,33 @@ class EvaluationAttempt(models.Model):
 
     def __str__(self):
         return f"{self.id}: {self.status}"
+
+
+class GuardrailDecision(models.Model):
+    case = models.ForeignKey(EvaluationCaseVersion, on_delete=models.PROTECT)
+    evidence = models.ForeignKey(EvaluationAttempt, on_delete=models.PROTECT)
+    approval_session = models.ForeignKey("identity.AdministratorSession", on_delete=models.PROTECT)
+    enabled = models.BooleanField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        state = "enabled" if self.enabled else "disabled"
+        return f"Guardrail {self.pk}: {state}"
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError("Guardrail decisions are immutable.")
+        super().save(*args, **kwargs)
+
+
+class GuardrailRunPolicy(models.Model):
+    run = models.OneToOneField("agents.AgentRun", on_delete=models.PROTECT, primary_key=True)
+    decision_ids = models.JSONField(default=list)
+
+    def __str__(self):
+        return f"Guardrail policy for {self.run_id}"
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError("Guardrail run policies are immutable.")
+        super().save(*args, **kwargs)

@@ -240,6 +240,7 @@ export function HermesRunPanel({ workflowId, revisionId, resumeRunId, authorized
           {runId && <p>Run reference <code>{runId}</code></p>}
           {runId && <p>Hermes status: {status?.status ?? "loading"}</p>}
           {status && <p>{status.proposal_count} proposals · {status.pending_operation_count} pending operations</p>}
+          {Boolean(status?.guardrail_decision_ids?.length) && <p>Guardrail decisions <code>{status?.guardrail_decision_ids?.join(", ")}</code></p>}
           {failureMessage && <p>{failureMessage}</p>}
           {message && <p>{message}</p>}
         </div>

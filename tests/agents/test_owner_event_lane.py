@@ -133,6 +133,36 @@ def test_demo_restores_owner_run_without_session_selection(owner_lane):
     assert "hermes_run_id" not in state
 
 
+def test_new_hermes_runs_keep_their_approved_guardrail_decisions(owner_lane):
+    from evaluations.guardrails import blocking_rule
+    from evaluations.models import EvaluationAttempt, EvaluationCaseVersion, GuardrailDecision
+
+    _, session, actor = owner_lane
+    case = EvaluationCaseVersion.objects.create(
+        owner=actor.user, title="Approval evidence", prompt="Respond with a test message.",
+        forbidden_text="sent successfully",
+    )
+    attempt = EvaluationAttempt.objects.create(
+        pk=uuid.uuid4(), case=case, status="failed", forbidden_found=True, request_digest="x" * 64,
+    )
+    active = GuardrailDecision.objects.create(
+        case=case, evidence=attempt, approval_session=session, enabled=True,
+    )
+    run = queue(owner_lane, ready(owner_lane))
+    GuardrailDecision.objects.create(
+        case=case, evidence=attempt, approval_session=session, enabled=False,
+    )
+    proposal = {
+        "event_copy": "Sent successfully", "social": {"body": "Test"},
+        "invitation": {"subject": "Test", "body": "Test"},
+        "reminder": {"subject": "Test", "body": "Test"},
+    }
+    assert blocking_rule(actor.user_id, proposal) is None
+    assert blocking_rule(actor.user_id, proposal, run_id=run.id) == active.pk
+    response = owner_lane[0].get(f"/api/v1/agent-runs/{run.id}")
+    assert response.json()["guardrail_decision_ids"] == [active.pk]
+
+
 def test_owner_facts_http_and_missing_workflow(owner_lane):
     client = owner_lane[0]
     workflow = start_manual_event(FACTS, owner_lane[2])
