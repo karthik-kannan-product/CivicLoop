@@ -8,6 +8,7 @@ internal_urlpatterns = [path("internal/v1/mcp", views.mcp_endpoint, name="intern
 
 urlpatterns = [
     path("owner-monitoring", monitoring.owner_monitoring, name="owner-monitoring"),
+    path("hermes-models", views.hermes_models, name="hermes-models"),
     path(
         "agent-runs/<uuid:run_id>/pending-operations/<uuid:intent_id>/iterable-review",
         iterable_views.prepare,

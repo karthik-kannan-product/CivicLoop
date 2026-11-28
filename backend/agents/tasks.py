@@ -31,6 +31,7 @@ from agents.capabilities import (
     revoke_workflow_capability,
     token_digest,
 )
+from agents.model_options import admitted_route, configured_default
 from agents.models import (
     AgentRun,
     AgentRunControl,
@@ -72,6 +73,7 @@ def start_hermes_run(
     revision_id: int,
     actor_slug: str,
     owner_session_id=None,
+    model_selection=None,
 ) -> AgentRun:
     """Replay an owner-bound receipt or commit one receipt and one queued run."""
     if (
@@ -97,6 +99,9 @@ def start_hermes_run(
                     or receipt.actor_id != actor.slug
                     or receipt.workflow_id != workflow_id
                     or receipt.revision_id != revision_id
+                    or (model_selection is not None and model_selection != (
+                        receipt.run.model_profile.profile_id, receipt.run.model_profile.revision,
+                    ))
                 ):
                     raise HermesStartConflict()
                 return receipt.run
@@ -105,6 +110,7 @@ def start_hermes_run(
                 revision_id=revision_id,
                 actor_slug=actor_slug,
                 owner_session_id=owner_session_id,
+                model_selection=model_selection,
             )
             HermesStartReceipt.objects.create(
                 id=idempotency_key,
@@ -239,7 +245,8 @@ def _timeout():
 
 
 def queue_hermes_run(
-    *, workflow_id: UUID, revision_id: int, actor_slug: str, owner_session_id=None
+    *, workflow_id: UUID, revision_id: int, actor_slug: str, owner_session_id=None,
+    model_selection=None,
 ) -> AgentRun:
     try:
         with transaction.atomic():
@@ -266,11 +273,16 @@ def queue_hermes_run(
             )
             if not _operator(actor) or not ready:
                 raise HermesAdmissionDenied()
+            profile_id, profile_revision = model_selection or configured_default()
             profile = ModelProfile.objects.get(
-                profile_id=settings.CIVICLOOP_HERMES_PROFILE_ID,
-                revision=settings.CIVICLOOP_HERMES_PROFILE_REVISION,
+                profile_id=profile_id,
+                revision=profile_revision,
                 purpose="workflow",
             )
+            try:
+                admitted_route(profile)
+            except ValueError:
+                raise HermesAdmissionDenied() from None
             policy = RoutingPolicy.objects.get(model_profile=profile, purpose="workflow")
             correlation_id = uuid.uuid4()
             run_id = uuid.uuid5(uuid.NAMESPACE_URL, "urn:civicloop:run:" + str(correlation_id))

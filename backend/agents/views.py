@@ -1,4 +1,5 @@
 import json
+import re
 import uuid
 from collections.abc import Callable
 
@@ -247,6 +248,26 @@ def _hermes_run_or_problem(request: HttpRequest, run_id: uuid.UUID):
     return run, None
 
 
+@require_GET
+def hermes_models(request: HttpRequest) -> JsonResponse:
+    from integrations.exceptions import SecretUnavailable
+
+    from agents.model_options import model_options, openai_catalog
+
+    if (denied := _owner_authorized(request)) is not None:
+        return denied
+    data = {"models": model_options()}
+    if request.GET.get("catalog") == "1":
+        try:
+            data["catalog"] = openai_catalog(request.administrator_session)
+        except SecretUnavailable:
+            return _problem(
+                request, 503, "model_catalog_unavailable", "Model catalog unavailable",
+                "The configured OpenAI connection could not list its models.",
+            )
+    return JsonResponse(data, headers={"Cache-Control": "no-store"})
+
+
 def _accepted_operations(run: AgentRun):
     control = AgentRunControl.objects.filter(run=run).first()
     operations = DraftOperation.objects.none()
@@ -337,11 +358,20 @@ def start_hermes(request: HttpRequest, workflow_id: uuid.UUID) -> JsonResponse:
             raise ValueError
         if (
             type(body) is not dict
-            or set(body) != {"revision_id"}
+            or set(body) not in ({"revision_id"}, {"revision_id", "profile_id", "profile_revision"})
             or type(body["revision_id"]) is not int
             or body["revision_id"] <= 0
         ):
             raise ValueError
+        model_selection = None
+        if "profile_id" in body:
+            profile_id, revision = body["profile_id"], body["profile_revision"]
+            if (
+                type(profile_id) is not str or not re.fullmatch(r"[a-z0-9_-]{1,64}", profile_id)
+                or type(revision) is not int or not 1 <= revision <= 2**31 - 1
+            ):
+                raise ValueError
+            model_selection = (profile_id, revision)
     except ValueError, TypeError, UnicodeError:
         return _problem(
             request,
@@ -376,6 +406,7 @@ def start_hermes(request: HttpRequest, workflow_id: uuid.UUID) -> JsonResponse:
             revision_id=body["revision_id"],
             actor_slug=actor.slug,
             owner_session_id=request.administrator_session.pk,
+            **({"model_selection": model_selection} if model_selection is not None else {}),
         )
     except HermesStartConflict:
         return _problem(

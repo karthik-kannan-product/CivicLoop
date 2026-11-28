@@ -23,6 +23,25 @@ tags:
 - name: Approvals
 - name: Health
 paths:
+  /api/v1/hermes-models:
+    get:
+      operationId: listHermesModels
+      tags: [Hermes pending operations]
+      summary: List enrolled Hermes profiles
+      parameters:
+      - name: catalog
+        in: query
+        description: Set to 1 to include models visible to the configured OpenAI connection.
+        schema: {type: string, enum: ['1']}
+      responses:
+        '200':
+          description: Exact profile IDs, revisions, model IDs and default status, with optional catalog.
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/ProblemResponse'
   /api/v1/owner-monitoring:
     get:
       operationId: getOwnerMonitoring
@@ -564,6 +583,11 @@ paths:
                 revision_id:
                   type: integer
                   minimum: 1
+                profile_id: {type: string, pattern: '^[a-z0-9_-]{1,64}$'}
+                profile_revision: {type: integer, minimum: 1, maximum: 2147483647}
+              dependentRequired:
+                profile_id: [profile_revision]
+                profile_revision: [profile_id]
       responses:
         '202':
           description: Original queued start receipt, including exact replay

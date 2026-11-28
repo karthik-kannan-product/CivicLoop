@@ -89,6 +89,7 @@ services:
       CIVICLOOP_HERMES_PENDING_OPERATIONS_ENABLED: ${CIVICLOOP_HERMES_PENDING_OPERATIONS_ENABLED:-false}
       CIVICLOOP_HERMES_PROFILE_ID: ${CIVICLOOP_HERMES_PROFILE_ID:-}
       CIVICLOOP_HERMES_PROFILE_REVISION: ${CIVICLOOP_HERMES_PROFILE_REVISION:-1}
+      CIVICLOOP_HERMES_EXTRA_ROUTES: ${CIVICLOOP_HERMES_EXTRA_ROUTES:-}
       CIVICLOOP_HERMES_ADAPTER_TOKEN_FILE: /run/secrets/civicloop-hermes-service-token
       CIVICLOOP_HERMES_ADAPTER_URL: http://hermes-adapter:8080
     volumes:
@@ -195,6 +196,7 @@ services:
       LITELLM_MIGRATION_DIR: /app/migrations
       LITELLM_CONFIG_FILE: /app/config.yaml
       LITELLM_MODEL_ALIAS: civicloop-default
+      CIVICLOOP_HERMES_EXTRA_ROUTES: ${CIVICLOOP_HERMES_EXTRA_ROUTES:-}
       LITELLM_UPSTREAM_MODEL: ${CIVICLOOP_MODEL_GATEWAY_UPSTREAM_MODEL:-openai/gpt-4.1-mini}
       LITELLM_UPSTREAM_BASE_URL: ${CIVICLOOP_MODEL_GATEWAY_UPSTREAM_BASE_URL:-https://api.openai.com/v1}
       LITELLM_REQUEST_MAX_TOKENS: '2000'
@@ -213,6 +215,10 @@ services:
     - type: bind
       source: ./deploy/litellm/gateway.py
       target: /app/gateway.py
+      read_only: true
+    - type: bind
+      source: ./backend/agents/model_routes.py
+      target: /app/model_routes.py
       read_only: true
     - type: volume
       source: model-gateway-handoff
@@ -403,6 +409,7 @@ services:
       CIVICLOOP_HERMES_PENDING_OPERATIONS_ENABLED: ${CIVICLOOP_HERMES_PENDING_OPERATIONS_ENABLED:-false}
       HERMES_TRANSPORT_MCP_URL: http://mcp:8000/internal/v1/mcp
       HERMES_TRANSPORT_GATEWAY_URL: http://litellm:4000/v1/chat/completions
+      CIVICLOOP_HERMES_EXTRA_ROUTES: ${CIVICLOOP_HERMES_EXTRA_ROUTES:-}
       HERMES_TRANSPORT_INPUT_MICROUSD_PER_MILLION: '400000'
       HERMES_TRANSPORT_OUTPUT_MICROUSD_PER_MILLION: '1600000'
       HERMES_TRANSPORT_CONTROL_TOKEN_FILE: /run/secrets/civicloop-hermes-transport-control-token

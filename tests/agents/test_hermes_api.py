@@ -4,7 +4,14 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from agents.models import AgentRun, DraftOperation, MCPSubmission, WorkflowCapability
+from agents.models import (
+    AgentRun,
+    DraftOperation,
+    MCPSubmission,
+    ModelProfile,
+    RoutingPolicy,
+    WorkflowCapability,
+)
 from django.test import Client
 from django.utils import timezone
 from jsonschema import Draft202012Validator, FormatChecker
@@ -99,6 +106,35 @@ def test_owner_monitoring_counts_bounded_runs_and_omits_contents(owner, inputs, 
         "id", "kind", "created_at", "status", "model", "latency_ms", "trace_id",
     }
     assert report["phoenix_url"] == "https://phoenix.example.test/"
+
+
+def test_model_selection_binds_the_profile_and_conflicts_on_retry(owner, inputs, settings):
+    client = owner[0]
+    workflow, revision, _, _ = inputs
+    profile = ModelProfile.objects.create(
+        profile_id="test-extra", revision=2, provider="openai", model="gpt-extra-test",
+        purpose="workflow", max_input_tokens=4096, max_output_tokens=256, temperature=0,
+        input_price_microusd_per_million=400000, output_price_microusd_per_million=1600000,
+    )
+    RoutingPolicy.objects.create(
+        model_profile=profile, policy_id="test-extra", revision=2, purpose="workflow",
+    )
+    assert not any(model["model"] == profile.model for model in client.get(
+        "/api/v1/hermes-models",
+    ).json()["models"])
+    settings.CIVICLOOP_HERMES_EXTRA_ROUTES = '{"gpt-extra-test":[400000,1600000]}'
+    model = next(model for model in client.get("/api/v1/hermes-models").json()["models"]
+                 if model["model"] == profile.model)
+    key = uuid.uuid4()
+    body = {"revision_id": revision.id, "profile_id": model["profile_id"], "profile_revision": 2}
+    response = start(client, inputs, key=key, body=body)
+    assert response.status_code == 202
+    run = AgentRun.objects.get(pk=response.json()["run_id"], workflow=workflow)
+    assert run.model_profile_id == profile.pk
+    assert start(client, inputs, key=key, body=body).json() == response.json()
+    changed = start(client, inputs, key=key, body=body | {"profile_revision": 1})
+    assert changed.status_code == 409
+    assert changed.json()["code"] == "idempotency_conflict"
 
 
 @pytest.mark.parametrize(

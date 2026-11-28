@@ -81,14 +81,24 @@ function runStatus(value: unknown, runId: string): HermesRunStatus {
 
 export async function startHermesRun(
   workflowId: string, revisionId: number, idempotencyKey: string, signal?: AbortSignal,
+  model?: HermesModelOption,
 ): Promise<HermesStartReceipt> {
   const value = await requestJson<unknown>(`/api/v1/workflows/${encodeURIComponent(workflowId)}/hermes-runs`, {
-    method: "POST", body: { revision_id: revisionId }, headers: { "Idempotency-Key": idempotencyKey }, signal,
+    method: "POST", body: {
+      revision_id: revisionId,
+      ...(model ? { profile_id: model.profile_id, profile_revision: model.revision } : {}),
+    }, headers: { "Idempotency-Key": idempotencyKey }, signal,
   });
   if (!objectWithKeys(value, ["schema_version", "run_id", "status"])
     || value.schema_version !== "1.0" || value.status !== "queued"
     || typeof value.run_id !== "string" || !uuidPattern.test(value.run_id)) invalidHermesResponse();
   return value as unknown as HermesStartReceipt;
+}
+
+export type HermesModelOption = { profile_id: string; revision: number; model: string; default: boolean };
+
+export function getHermesModels(signal?: AbortSignal, catalog = false) {
+  return requestJson<{ models: HermesModelOption[]; catalog?: string[] }>(`/api/v1/hermes-models${catalog ? "?catalog=1" : ""}`, { signal });
 }
 
 export async function getHermesRun(runId: string, signal?: AbortSignal): Promise<HermesRunStatus> {

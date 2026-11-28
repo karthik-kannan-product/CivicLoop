@@ -12,6 +12,7 @@ import sqlite3
 import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -922,11 +923,15 @@ class _Handler(BaseHTTPRequestHandler):
                 maximum_depth=MAX_REQUEST_DEPTH,
                 maximum_containers=MAX_REQUEST_CONTAINERS,
             )
+            policy = server.policy  # type: ignore[attr-defined]
+            alias = body.get("model")
+            if isinstance(alias, str):
+                policy = getattr(server, "extra_policies", {}).get(alias, policy)
             prepared = prepare_request(
                 body,
                 budget_assertion=self.headers.get("X-CivicLoop-Budget-Assertion", ""),
                 assertion_key=server.assertion_key,  # type: ignore[attr-defined]
-                policy=server.policy,  # type: ignore[attr-defined]
+                policy=policy,
                 ledger=server.ledger,  # type: ignore[attr-defined]
                 now=server.now(),  # type: ignore[attr-defined]
             )
@@ -1009,6 +1014,41 @@ def _start_litellm(environment: dict[str, str]) -> subprocess.Popen[bytes]:
     )
 
 
+def configure_route_file(environment, routes):
+    if not routes:
+        return
+    import yaml
+
+    path = Path(environment.get("LITELLM_CONFIG_FILE", "/app/config.yaml"))
+    if path.stat().st_size > 65536:
+        raise PolicyError("The reviewed LiteLLM config is too large")
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    original = config["model_list"]
+    alias = environment.get("LITELLM_MODEL_ALIAS", "civicloop-default")
+    if len(original) != 1 or original[0].get("model_name") != alias:
+        raise PolicyError("The reviewed default model route is required")
+    config["model_list"] = original + [
+        {
+            "model_name": route.alias,
+            "litellm_params": {
+                **original[0]["litellm_params"],
+                "model": f"openai/{route.model}",
+            },
+        }
+        for route in routes.values()
+    ]
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        suffix=".yaml",
+        prefix="civicloop-routes-",
+        dir=environment.get("XDG_CACHE_HOME", "/app/cache"),
+        delete=False,
+    ) as destination:
+        yaml.safe_dump(config, destination)
+        environment["LITELLM_CONFIG_FILE"] = destination.name
+
+
 def _litellm_ready() -> bool:
     try:
         with urllib.request.urlopen(
@@ -1043,6 +1083,12 @@ def main() -> int:
     )
     environment["LITELLM_UPSTREAM_API_KEY"] = provider_key.decode("utf-8")
     environment["LITELLM_MASTER_KEY"] = master_key.decode("utf-8")
+    routes = {}
+    if configuration := environment.get("CIVICLOOP_HERMES_EXTRA_ROUTES"):
+        from model_routes import parse_routes
+
+        routes = parse_routes(configuration)
+    configure_route_file(environment, routes)
     child = _start_litellm(environment)
     supervisor = LiteLLMSupervisor(
         child,
@@ -1070,6 +1116,12 @@ def main() -> int:
         max_tokens=int(environment.get("LITELLM_REQUEST_MAX_TOKENS", "2000")),
         timeout_seconds=int(environment.get("LITELLM_REQUEST_TIMEOUT_SECONDS", "60")),
     )
+    server.extra_policies = {  # type: ignore[attr-defined]
+        route.alias: GatewayPolicy(
+            route.alias, server.policy.max_tokens, server.policy.timeout_seconds
+        )
+        for route in routes.values()
+    }
     server.ledger = DurableBudgetLedger(  # type: ignore[attr-defined]
         Path(environment["MODEL_GATEWAY_LEDGER_PATH"])
     )

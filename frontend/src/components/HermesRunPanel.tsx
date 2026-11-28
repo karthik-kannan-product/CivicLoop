@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { cancelHermesRun, getHermesRun, getPendingOperations, startHermesRun } from "../api";
+import { cancelHermesRun, getHermesModels, getHermesRun, getPendingOperations, startHermesRun, type HermesModelOption } from "../api";
 import type { HermesRunStatus, PendingOperation } from "../types";
 import { PendingOperationsPanel } from "./PendingOperationsPanel";
 
@@ -25,6 +25,10 @@ function terminal(status?: string) {
   return status === "succeeded" || status === "failed" || status === "cancelled";
 }
 
+function modelKey(option: HermesModelOption) {
+  return `${option.profile_id}:${option.revision}`;
+}
+
 export function HermesRunPanel({ workflowId, revisionId, resumeRunId, authorized, enabled, ready }: Props) {
   const titleId = useId();
   const [runId, setRunId] = useState<string | null>(null);
@@ -33,12 +37,41 @@ export function HermesRunPanel({ workflowId, revisionId, resumeRunId, authorized
   const [starting, setStarting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [message, setMessage] = useState("");
+  const [models, setModels] = useState<HermesModelOption[]>([]);
+  const [model, setModel] = useState("");
+  const [catalog, setCatalog] = useState<string[]>([]);
+  const [checkingCatalog, setCheckingCatalog] = useState(false);
+  const [catalogStatus, setCatalogStatus] = useState("");
   const intentKey = useRef<string | null>(null);
   const latestStatus = useRef<HermesRunStatus | null>(null);
   const generation = useRef(0);
   const actions = useRef(new Set<AbortController>());
   const available = authorized && enabled && ready;
   const finished = terminal(status?.status);
+
+  useEffect(() => {
+    if (!authorized || !enabled) return;
+    const controller = new AbortController();
+    void getHermesModels(controller.signal).then((body) => {
+      if (!controller.signal.aborted && Array.isArray(body.models)) setModels(body.models);
+    }).catch(() => { /* The existing server default remains available. */ });
+    return () => controller.abort();
+  }, [authorized, enabled]);
+
+  async function checkCatalog() {
+    setCheckingCatalog(true);
+    setCatalogStatus("");
+    try {
+      const result = await getHermesModels(undefined, true);
+      if (!Array.isArray(result.catalog)) throw new Error();
+      setCatalog(result.catalog);
+      setCatalogStatus(`${result.catalog.length} models visible to the configured OpenAI connection.`);
+    } catch {
+      setCatalogStatus("The OpenAI catalog could not be loaded.");
+    } finally {
+      setCheckingCatalog(false);
+    }
+  }
 
   useEffect(() => {
     generation.current += 1;
@@ -124,7 +157,10 @@ export function HermesRunPanel({ workflowId, revisionId, resumeRunId, authorized
     setMessage("");
     try {
       intentKey.current ??= crypto.randomUUID();
-      const receipt = await startHermesRun(workflowId, revisionId, intentKey.current, controller.signal);
+      const selected = models.find((option) => modelKey(option) === model);
+      const receipt = selected
+        ? await startHermesRun(workflowId, revisionId, intentKey.current, controller.signal, selected)
+        : await startHermesRun(workflowId, revisionId, intentKey.current, controller.signal);
       if (controller.signal.aborted || current !== generation.current) return;
       setStatus(null);
       latestStatus.current = null;
@@ -180,6 +216,23 @@ export function HermesRunPanel({ workflowId, revisionId, resumeRunId, authorized
             {starting ? "Starting Hermes…" : "Generate with Hermes"}
           </button>
         </div>
+        {models.length > 0 && <label className="hermes-model-choice">Model for the next run
+          <select value={model} disabled={!available || starting || intentKey.current !== null || Boolean(runId && !finished)} onChange={(event) => setModel(event.target.value)}>
+            <option value="">{models.find((option) => option.default)?.model ?? "Configured model"} (default)</option>
+            {models.filter((option) => !option.default).map((option) => (
+              <option key={modelKey(option)} value={modelKey(option)}>{option.model} · {option.profile_id} r{option.revision}</option>
+            ))}
+            {catalog.filter((name) => !models.some((option) => option.model === name)).map((name) => (
+              <option key={name} value={`catalog:${name}`} disabled>{name} · Requires a Hermes route</option>
+            ))}
+          </select>
+        </label>}
+        {enabled && models.length > 0 && <div className="hermes-model-choice">
+          <button className="button button--secondary" type="button" disabled={checkingCatalog} onClick={() => void checkCatalog()}>
+            {checkingCatalog ? "Loading OpenAI catalog…" : "Check OpenAI catalog"}
+          </button>
+          <span role="status">{catalogStatus}</span>
+        </div>}
         <p>Hermes prepares proposals and pending draft intents for review.</p>
         {unavailableReason && <p>{unavailableReason}</p>}
         <div role="status" aria-live="polite">

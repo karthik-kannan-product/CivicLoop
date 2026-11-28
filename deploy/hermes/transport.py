@@ -401,6 +401,7 @@ class TransportServer(ThreadingHTTPServer):
         mcp_url: str,
         gateway_url: str,
         pricing: TransportPricing,
+        route_pricing: dict[str, TransportPricing] | None = None,
         enabled: Callable[[], bool] = lambda: False,
         timeout: float = 10,
     ) -> None:
@@ -422,6 +423,7 @@ class TransportServer(ThreadingHTTPServer):
         self.mcp_url = _url(mcp_url)
         self.gateway_url = _url(gateway_url)
         self.pricing = pricing
+        self.route_pricing = route_pricing or {}
         self.enabled = enabled
         self.timeout = timeout
         self._io_slot = threading.BoundedSemaphore(1)
@@ -669,18 +671,28 @@ class _Handler(BaseHTTPRequestHandler):
                     or body.get("stream", False) is not False
                 ):
                     raise TransportError(status=400)
+                alias = binding.model_alias
+                pricing = self.server.pricing
+                input_size = len(raw)
+                if binding.gateway_route:
+                    alias = binding.gateway_route
+                    pricing = self.server.route_pricing.get(alias)
+                    if pricing is None:
+                        raise TransportError(status=403)
+                    raw = json.dumps(body | {"model": alias}, separators=(",", ":")).encode()
+                    input_size = max(input_size, len(raw))
                 nonce = self.server.registry.reserve_inference(
                     token=token,
-                    input_token_ceiling=len(raw),
+                    input_token_ceiling=input_size,
                     output_token_ceiling=maximum,
-                    cost_ceiling_microusd=self.server.pricing.worst_case_cost(
-                        input_bytes=len(raw), max_output_tokens=maximum
+                    cost_ceiling_microusd=pricing.worst_case_cost(
+                        input_bytes=input_size, max_output_tokens=maximum
                     ),
                 )
                 assertion = issue_budget_assertion(
                     key=self.server.assertion_key,
                     run_id=binding.run_id,
-                    model_alias=binding.model_alias,
+                    model_alias=alias,
                     token_ceiling=binding.max_output_tokens,
                     expires_at=min(
                         binding.expires_at, self.server.registry.clock() + timedelta(seconds=300)

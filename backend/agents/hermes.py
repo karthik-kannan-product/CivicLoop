@@ -19,6 +19,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from agents.capabilities import TOOLS
+from agents.model_options import admitted_route
 from agents.models import BudgetReservation, WorkflowCapability
 
 RUN_PATH = "/internal/v1/hermes/runs"
@@ -372,6 +373,11 @@ class HermesClient:
                 "max_inferences": self.max_inferences,
                 **{k: v for k, v in budgets.items() if k != "timeout_seconds"},
             }
+            # The Hermes process stays on its fixed local alias. Only the trusted
+            # transport uses this enrolled route to reach the model gateway.
+            route = admitted_route(run.model_profile)
+            if route is not None:
+                scope["gateway_route"] = route.alias
             raw = json.dumps(body, separators=(",", ":")).encode()
             if len(raw) > MAX_BODY_BYTES:
                 raise SafeRunFailure()

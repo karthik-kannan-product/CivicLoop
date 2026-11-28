@@ -1,11 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { cancelHermesRun, getHermesRun, getPendingOperations, startHermesRun } from "../api";
+import { cancelHermesRun, getHermesModels, getHermesRun, getPendingOperations, startHermesRun } from "../api";
 import { HermesRunPanel } from "./HermesRunPanel";
 
 vi.mock("../api", () => ({
   startHermesRun: vi.fn(), getHermesRun: vi.fn(),
   cancelHermesRun: vi.fn(), getPendingOperations: vi.fn(),
+  getHermesModels: vi.fn(),
 }));
 
 const props = { workflowId: "workflow-a", revisionId: 7, authorized: true, enabled: true, ready: true };
@@ -31,6 +32,7 @@ beforeEach(() => {
   vi.mocked(startHermesRun).mockResolvedValue({ schema_version: "1.0", run_id: runId, status: "queued" });
   vi.mocked(getHermesRun).mockResolvedValue(status);
   vi.mocked(getPendingOperations).mockResolvedValue([]);
+  vi.mocked(getHermesModels).mockResolvedValue({ models: [] });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
