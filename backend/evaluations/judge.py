@@ -111,9 +111,6 @@ class OpenAIResponsesJudgeClient:
     def _request(
         self, *, scoped_credential: memoryview, package: dict[str, Any], model: str
     ) -> JudgeResponse:
-        credential_text = str(scoped_credential, "utf-8")
-        if not credential_text or "\r" in credential_text or "\n" in credential_text:
-            raise JudgeProviderError()
         payload = {
             "model": model,
             "input": [
@@ -139,25 +136,8 @@ class OpenAIResponsesJudgeClient:
                 }
             },
         }
-        body = json.dumps(payload, separators=(",", ":")).encode()
-        headers = {
-            "Authorization": f"Bearer {credential_text}",
-            "Content-Type": "application/json",
-        }
-        request = Request(OPENAI_RESPONSES_URL, data=body, headers=headers, method="POST")
         started = time.monotonic()
-        try:
-            with build_opener(_NoRedirects()).open(request, timeout=TIMEOUT_SECONDS) as response:
-                raw = response.read(MAX_RESPONSE_BYTES + 1)
-                if response.status != 200 or len(raw) > MAX_RESPONSE_BYTES:
-                    raise JudgeProviderError()
-        except (HTTPError, URLError, TimeoutError, OSError):
-            raise JudgeProviderError() from None
-        finally:
-            headers.clear()
-            request.headers.clear()
-            request.unredirected_hdrs.clear()
-            credential_text = ""
+        raw = post_openai_response(scoped_credential, payload)
         latency_ms = int((time.monotonic() - started) * 1000)
         try:
             response_payload = json.loads(raw)
@@ -180,8 +160,32 @@ class OpenAIResponsesJudgeClient:
                     latency_ms=latency_ms,
                 )
             )
-        except (KeyError, TypeError, ValueError, StopIteration, json.JSONDecodeError):
+        except KeyError, TypeError, ValueError, StopIteration, json.JSONDecodeError:
             raise JudgeOutputError() from None
+
+
+def post_openai_response(scoped_credential: memoryview, payload: dict[str, Any]) -> bytes:
+    credential_text = str(scoped_credential, "utf-8")
+    if not credential_text or "\r" in credential_text or "\n" in credential_text:
+        raise JudgeProviderError()
+    body = json.dumps(payload, separators=(",", ":")).encode()
+    request = Request(
+        OPENAI_RESPONSES_URL,
+        data=body,
+        headers={"Authorization": f"Bearer {credential_text}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with build_opener(_NoRedirects()).open(request, timeout=TIMEOUT_SECONDS) as response:
+            raw = response.read(MAX_RESPONSE_BYTES + 1)
+            if response.status != 200 or len(raw) > MAX_RESPONSE_BYTES:
+                raise JudgeProviderError()
+    except HTTPError, URLError, TimeoutError, OSError:
+        raise JudgeProviderError() from None
+    finally:
+        request.headers.clear()
+        request.unredirected_hdrs.clear()
+    return raw
 
 
 def _validated_response(response: JudgeResponse) -> JudgeResponse:
@@ -211,8 +215,7 @@ def _validated_response(response: JudgeResponse) -> JudgeResponse:
 def _minimized_package(workflow: Workflow) -> dict[str, Any]:
     package = workflow.package or {}
     return {
-        key: package.get(key)
-        for key in ("status", "assets", "audience", "sponsor", "evidence")
+        key: package.get(key) for key in ("status", "assets", "audience", "sponsor", "evidence")
     }
 
 
@@ -382,9 +385,9 @@ def run_fixed_judge(
         )
     except IntegrationConnection.DoesNotExist:
         return _fail(run, AgentRun.FailureCategory.DEPENDENCY_UNAVAILABLE)
-    except (JudgeOutputError, ValidationError, ValueError, TypeError):
+    except JudgeOutputError, ValidationError, ValueError, TypeError:
         return _fail(run, AgentRun.FailureCategory.INVALID_OUTPUT)
-    except (SecretUnavailable, JudgeProviderError, RuntimeError):
+    except SecretUnavailable, JudgeProviderError, RuntimeError:
         return _fail(run, AgentRun.FailureCategory.PROVIDER_UNAVAILABLE)
 
     finished = timezone.now()

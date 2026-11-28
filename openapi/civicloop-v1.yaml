@@ -16,12 +16,110 @@ tags:
 - name: Administrator security
 - name: Administrator integrations
 - name: Agent observability
+- name: Owner evaluations
 - name: Hermes pending operations
 - name: Internal agent control
 - name: LaunchLoop
 - name: Approvals
 - name: Health
 paths:
+  /api/v1/evaluation-cases:
+    get:
+      tags: [Owner evaluations]
+      operationId: listOwnerEvaluationCases
+      summary: List saved synthetic case versions and enrolled OpenAI profiles
+      responses:
+        '200':
+          description: Up to 50 owned case versions and 40 eligible model profiles.
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+    post:
+      tags: [Owner evaluations]
+      operationId: saveOwnerEvaluationCase
+      summary: Append a synthetic case version
+      description: Set parent to null for a new case or to the current saved version ID for a revision.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title, prompt, required_text, forbidden_text, parent, synthetic]
+              properties:
+                title: {type: string, minLength: 1, maxLength: 120}
+                prompt: {type: string, minLength: 1, maxLength: 1500}
+                required_text: {type: string, maxLength: 120}
+                forbidden_text: {type: string, maxLength: 120}
+                parent: {type: [string, 'null'], format: uuid}
+                synthetic: {const: true}
+      responses:
+        '201':
+          description: The new immutable case version.
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+  /api/v1/evaluation-cases/{caseVersion}/attempts:
+    parameters: &evaluation_case_version
+    - name: caseVersion
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    get:
+      tags: [Owner evaluations]
+      operationId: listOwnerEvaluationAttempts
+      summary: Compare attempts against the same immutable version
+      responses:
+        '200':
+          description: Up to 30 attempts with verdicts, checks, usage and optional trace IDs.
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+  /api/v1/evaluation-cases/{caseVersion}/run:
+    parameters: *evaluation_case_version
+    post:
+      tags: [Owner evaluations]
+      operationId: runOwnerEvaluationCase
+      summary: Score supplied text or run an enrolled model without tools
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request_id, profile_id, sample_output]
+              properties:
+                request_id: {type: string, format: uuid}
+                profile_id: {type: [integer, 'null'], minimum: 1}
+                sample_output: {type: [string, 'null'], maxLength: 4000}
+      responses:
+        '200':
+          description: Replay of the same attempt without another provider call.
+        '201':
+          description: New attempt with an advisory verdict or an unavailable outcome.
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
   /api/v1/agent-runs/{runId}/pending-operations/{intentId}/draft-review:
     parameters:
     - name: runId

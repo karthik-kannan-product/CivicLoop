@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { loginDemo, logoutDemo, requestDemo, requestSession, type SessionUser } from "./api";
 import { CompletionPanel } from "./components/CompletionPanel";
 import { DecisionPanel } from "./components/DecisionPanel";
+import { EvaluationWorkspace } from "./components/EvaluationWorkspace";
 import { EventBrief } from "./components/EventBrief";
 import { EventStartPanel } from "./components/EventStartPanel";
 import { LaneBoard } from "./components/LaneBoard";
@@ -89,6 +90,7 @@ function Workspace({ sessionUser, onLogout }: { sessionUser?: SessionUser; onLog
       <div className={ownerCanEdit ? "workspace-layout" : undefined}>
         {ownerCanEdit && (
           <nav className="workspace-nav" aria-label="Owner workspace">
+            <a href="#evaluations">Evaluations</a>
             <a href="#events">Events</a>
             <a href="#emails">Emails</a>
             <a href="#hermes">Hermes</a>
@@ -153,6 +155,7 @@ function Workspace({ sessionUser, onLogout }: { sessionUser?: SessionUser; onLog
           />}
           <CompletionPanel state={state} />
           <Timeline items={state.timeline} />
+          {ownerCanEdit && <EvaluationWorkspace />}
         </main>
       </div>
     </div>

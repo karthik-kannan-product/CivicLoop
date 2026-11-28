@@ -825,6 +825,35 @@ h3 {
   padding: 1.25rem;
 }
 
+.evaluation-workspace fieldset,
+.evaluation-workspace label:not(.evaluation-workspace__confirmation) {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.evaluation-workspace fieldset {
+  border: 1px solid var(--border);
+  gap: 1rem;
+  margin: 1rem 0;
+  min-width: 0;
+  padding: 1rem;
+}
+
+.evaluation-workspace input:not([type="checkbox"]),
+.evaluation-workspace select,
+.evaluation-workspace textarea {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--ink);
+  min-width: 0;
+  padding: 0.5rem;
+  width: 100%;
+}
+
+.evaluation-workspace button { justify-self: start; }
+.evaluation-workspace__results { display: grid; gap: 0.75rem; padding: 0; }
+.evaluation-workspace__results li { border: 1px solid var(--border); display: grid; padding: 0.75rem; }
+
 .event-start h2,
 .event-start__provider-heading p,
 .event-start__manual > p { margin: 0; }

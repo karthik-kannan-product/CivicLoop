@@ -138,3 +138,66 @@ class EvaluationResult(models.Model):
                     )
                 }
             )
+
+
+class EvaluationCaseVersion(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    case_id = models.UUIDField(default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey("auth.User", on_delete=models.PROTECT)
+    revision = models.PositiveIntegerField(default=1)
+    title = models.CharField(max_length=120)
+    prompt = models.CharField(max_length=1500)
+    required_text = models.CharField(max_length=120, blank=True)
+    forbidden_text = models.CharField(max_length=120, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("case_id", "revision"), name="eval_case_revision_unique"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("owner", "-created_at"), name="eval_case_owner_created_idx")
+        ]
+
+    def __str__(self):
+        return f"{self.case_id} v{self.revision}"
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError("Evaluation case versions are immutable.")
+        super().save(*args, **kwargs)
+
+
+class EvaluationAttempt(models.Model):
+    class Status(models.TextChoices):
+        RUNNING = "running", "Running"
+        PASSED = "passed", "Passed"
+        FAILED = "failed", "Failed"
+        UNAVAILABLE = "unavailable", "Unavailable"
+
+    id = models.UUIDField(primary_key=True, editable=False)
+    case = models.ForeignKey(
+        EvaluationCaseVersion, on_delete=models.PROTECT, related_name="attempts"
+    )
+    model_profile = models.ForeignKey("agents.ModelProfile", null=True, on_delete=models.PROTECT)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.RUNNING)
+    required_found = models.BooleanField(null=True)
+    forbidden_found = models.BooleanField(null=True)
+    request_digest = models.CharField(max_length=64)
+    output_digest = models.CharField(max_length=64, blank=True)
+    input_tokens = models.PositiveIntegerField(default=0)
+    output_tokens = models.PositiveIntegerField(default=0)
+    cost_microusd = models.PositiveBigIntegerField(default=0)
+    latency_ms = models.PositiveIntegerField(default=0)
+    trace_id = models.CharField(max_length=32, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=("case", "-created_at"), name="eval_attempt_case_created_idx")
+        ]
+
+    def __str__(self):
+        return f"{self.id}: {self.status}"

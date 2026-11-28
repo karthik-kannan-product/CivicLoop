@@ -19,6 +19,7 @@ PURPOSE_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 CONNECTION_TEST_PURPOSE = "connection_test"
 EVENTBRITE_READ_PURPOSE = "eventbrite_metadata_read"
 EVALUATION_JUDGE_PURPOSE = "evaluation_judge"
+EVALUATION_ATTEMPT_PURPOSE = "evaluation_attempt"
 EVENTBRITE_WRITE_PURPOSE = "eventbrite_draft_write"
 ITERABLE_WRITE_PURPOSE = "iterable_draft_write"
 
@@ -107,7 +108,11 @@ class PostgresSecretStore(SecretStore):
         execution_id: UUID | None = None,
         execution_kind: str | None = None,
     ) -> SecretLease:
-        if purpose in {EVENTBRITE_WRITE_PURPOSE, ITERABLE_WRITE_PURPOSE}:
+        if purpose in {
+            EVENTBRITE_WRITE_PURPOSE,
+            ITERABLE_WRITE_PURPOSE,
+            EVALUATION_ATTEMPT_PURPOSE,
+        }:
             self._validate_lease_request(
                 reference,
                 caller_id,
@@ -223,6 +228,51 @@ class PostgresSecretStore(SecretStore):
         execution_id: UUID | None = None,
         execution_kind: str | None = None,
     ) -> None:
+        if purpose == EVALUATION_ATTEMPT_PURPOSE:
+            from evaluations.models import EvaluationAttempt
+
+            from integrations.models import IntegrationConnection
+
+            if (
+                not isinstance(reference, SecretReference)
+                or reference.provider != Provider.OPENAI
+                or workflow_id is not None
+                or not isinstance(execution_id, UUID)
+                or execution_kind != "evaluation"
+            ):
+                raise SecretUnavailable()
+            owner_id = (
+                AdministratorSession.objects.filter(
+                    id=caller_id,
+                    profile__status=AdministratorProfile.Status.ACTIVE,
+                    profile__user__is_active=True,
+                    recovery_restricted=False,
+                    revoked_at__isnull=True,
+                    expires_at__gt=timezone.now(),
+                    absolute_expires_at__gt=timezone.now(),
+                    mfa_verified_at__isnull=False,
+                )
+                .values_list("profile__user_id", flat=True)
+                .first()
+            )
+            if (
+                not owner_id
+                or not EvaluationAttempt.objects.filter(
+                    id=execution_id,
+                    case__owner_id=owner_id,
+                    status=EvaluationAttempt.Status.RUNNING,
+                    model_profile__provider=Provider.OPENAI,
+                    model_profile__purpose=EVALUATION_JUDGE_PURPOSE,
+                ).exists()
+                or not IntegrationConnection.objects.filter(
+                    provider=Provider.OPENAI,
+                    state="healthy",
+                    secret_id=reference.id,
+                    secret__version=reference.version,
+                    secret__status=SecretStatus.ACTIVE,
+                ).exists()
+            ):
+                raise SecretUnavailable()
         if purpose == EVENTBRITE_WRITE_PURPOSE:
             from integrations.draft_operations import validate_execution
             from integrations.models import DraftExecution, IntegrationConnection
@@ -338,6 +388,7 @@ class PostgresSecretStore(SecretStore):
                 and reference.provider == "openai"
                 and isinstance(workflow_id, UUID)
             )
+            or purpose == EVALUATION_ATTEMPT_PURPOSE
             or (
                 purpose == EVENTBRITE_WRITE_PURPOSE
                 and reference.provider == "eventbrite"
