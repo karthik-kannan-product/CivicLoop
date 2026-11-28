@@ -1,0 +1,33 @@
+name: verify-vultr-production
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: civicloop-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      # actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Verify firewall and pinned SSH access
+        env:
+          VULTR_API_KEY: ${{ secrets.VULTR_API_KEY }}
+          VULTR_FIREWALL_GROUP_ID: ${{ vars.VULTR_FIREWALL_GROUP_ID }}
+          CIVICLOOP_DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.CIVICLOOP_DEPLOY_SSH_PRIVATE_KEY }}
+          CIVICLOOP_SSH_KNOWN_HOSTS: ${{ secrets.CIVICLOOP_SSH_KNOWN_HOSTS }}
+          CIVICLOOP_DEPLOY_HOST: civicloop.karthikkannan.ca
+          CIVICLOOP_DEPLOY_USER: linuxuser
+        run: bash .github/scripts/deploy-production.sh --verify
