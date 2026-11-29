@@ -152,6 +152,7 @@ test("selects integrations only after a fully authenticated session", async () =
   expect(await screen.findByRole("heading", { name: "Integration connections" })).toBeInTheDocument();
   expect(screen.getByRole("navigation", { name: "Administrator sections" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Integrations" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("link", { name: "Open workspace" })).toHaveAttribute("href", "/sandbox");
 });
 
 test("keeps recovery-restricted administrators out of integrations", async () => {
@@ -163,4 +164,5 @@ test("keeps recovery-restricted administrators out of integrations", async () =>
   expect(await screen.findByRole("heading", { name: "Replace your authenticator" })).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Integration connections" })).not.toBeInTheDocument();
   expect(screen.queryByRole("navigation", { name: "Administrator sections" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Open workspace" })).not.toBeInTheDocument();
 });
