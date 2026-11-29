@@ -32,10 +32,20 @@ test("status and cancel reject responses belonging to another run", async () => 
   await expect(cancelHermesRun(runId)).rejects.toThrow("could not read");
 });
 
+test.each([status, { ...status, guardrail_decision_ids: [] },
+  { ...status, guardrail_decision_ids: [3, 7] },
+])("status and cancel accept version 1 responses with or without guardrail evidence", async (value) => {
+  response(value);
+  await expect(getHermesRun(runId)).resolves.toEqual(value);
+  await expect(cancelHermesRun(runId)).resolves.toEqual(value);
+});
+
 test.each([
   { ...status, prompt: "private" }, { ...status, proposal_count: 21 },
   { ...status, status: "executed" }, { ...status, failure_category: "raw-error" },
   { ...status, status: ["succeeded"] },
+  { ...status, guardrail_decision_ids: ["3"] }, { ...status, guardrail_decision_ids: [0] },
+  { ...status, guardrail_decision_ids: Array.from({ length: 17 }, (_, index) => index + 1) },
 ])("status rejects fields outside the bounded contract", async (value) => {
   response(value);
   await expect(getHermesRun(runId)).rejects.toThrow("could not read");

@@ -65,13 +65,20 @@ function invalidHermesResponse(): never {
 }
 
 function runStatus(value: unknown, runId: string): HermesRunStatus {
-  if (!objectWithKeys(value, ["schema_version", "run_id", "status", "failure_category",
-    "cancel_requested", "proposal_count", "pending_operation_count"])
+  const keys = ["schema_version", "run_id", "status", "failure_category",
+    "cancel_requested", "proposal_count", "pending_operation_count"];
+  const hasGuardrails = value !== null && typeof value === "object"
+    && Object.hasOwn(value, "guardrail_decision_ids");
+  if (hasGuardrails) keys.push("guardrail_decision_ids");
+  if (!objectWithKeys(value, keys)
     || value.schema_version !== "1.0" || value.run_id !== runId
     || typeof value.status !== "string"
     || !["queued", "running", "succeeded", "failed", "cancelled"].includes(value.status)
     || !failures.has(value.failure_category as string | null)
     || typeof value.cancel_requested !== "boolean"
+    || (hasGuardrails && (!Array.isArray(value.guardrail_decision_ids)
+      || value.guardrail_decision_ids.length > 16
+      || !value.guardrail_decision_ids.every((id) => Number.isSafeInteger(id) && id > 0)))
     || ![value.proposal_count, value.pending_operation_count].every((count) =>
       typeof count === "number" && Number.isInteger(count) && count >= 0 && count <= 20)) {
     invalidHermesResponse();
