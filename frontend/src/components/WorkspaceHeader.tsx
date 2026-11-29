@@ -4,6 +4,7 @@ type SessionUser = {
   display_name: string;
   role: "operator" | "approver";
   administrator?: boolean;
+  customer_demo?: boolean;
 };
 
 type Props = {
@@ -55,7 +56,17 @@ export function WorkspaceHeader({
             {sessionUser.administrator && (
               <a className="button button--quiet" href="/admin/integrations">Administration</a>
             )}
-            {sessionUser.role === "operator" && !sessionUser.administrator && (
+            {sessionUser.customer_demo && (
+              <label className="persona">
+                <span>Simulated demo role</span>
+                <select value={actor} onChange={(event) => onActorChange(event.target.value)}>
+                  {actors.map((item) => (
+                    <option key={item.slug} value={item.slug}>{item.display_name} · {item.role}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {sessionUser.role === "operator" && !sessionUser.administrator && !sessionUser.customer_demo && (
               <button className="button button--quiet" disabled={busy} onClick={onReset}>
                 Reset workspace
               </button>

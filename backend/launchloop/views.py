@@ -1,19 +1,29 @@
 import json
+import re
 from collections.abc import Callable
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.contrib.auth import authenticate
 from django.contrib.auth import login as django_login
 from django.contrib.auth import logout as django_logout
+from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import transaction
 from django.http import HttpRequest, JsonResponse
 from django.views.decorators.csrf import ensure_csrf_cookie
+from django.views.decorators.debug import sensitive_variables
 from django.views.decorators.http import require_GET, require_POST
 from evaluations.judge import run_fixed_judge
+from identity.exceptions import IdentityRateLimited, IdentityUnavailable
+from identity.rate_limits import check_customer_demo_limit
+from identity.request_context import source_ip
 from identity.services.authentication import logout_administrator
 
-from .models import DemoActor, Workflow
+from .models import ApprovalRequest, CustomerDemo, DemoActor, Workflow
 from .pilot import (
     list_eventbrite_events,
     owner_operator,
@@ -23,6 +33,7 @@ from .pilot import (
     update_event_facts,
 )
 from .services import (
+    DEMO_USERS,
     DemoError,
     actor_for_user,
     answer_questions,
@@ -31,10 +42,35 @@ from .services import (
     reset_demo,
     run_workflow,
     seed_demo_users,
+    seed_sample_workflow,
     serialize_demo,
     submit_workflow,
     workflow_for,
 )
+
+
+def _customer(request: HttpRequest) -> CustomerDemo | None:
+    return getattr(request.user, "customerdemo", None)
+
+
+def _scoped_workflow(request: HttpRequest, workflow_id: UUID) -> Workflow:
+    customer = _customer(request)
+    if (
+        customer.workflow_id != workflow_id
+        if customer
+        else CustomerDemo.objects.filter(workflow_id=workflow_id).exists()
+    ):
+        raise DemoError("workflow_not_found", "The workflow does not exist.", 404)
+    return workflow_for(workflow_id)
+
+
+def _customer_rate(request: HttpRequest, operation: str) -> None:
+    try:
+        check_customer_demo_limit(operation=operation, source_ip=source_ip(request))
+    except IdentityRateLimited:
+        raise DemoError("try_later", "Too many attempts. Try again in 15 minutes.", 429) from None
+    except IdentityUnavailable:
+        raise DemoError("sign_in_unavailable", "Try again in a moment.", 503) from None
 
 
 def _body(request: HttpRequest) -> dict[str, Any]:
@@ -102,13 +138,16 @@ def _respond(
         return _problem(request, error)
 
 
-def _session_payload(actor: DemoActor, *, administrator: bool = False) -> dict[str, Any]:
+def _session_payload(
+    actor: DemoActor, *, administrator: bool = False, customer_demo: bool = False
+) -> dict[str, Any]:
     return {
         "user": {
             "username": actor.user.username,
             "display_name": actor.display_name,
             "role": actor.role,
             "administrator": administrator,
+            **({"customer_demo": True} if customer_demo else {}),
             **(
                 {
                     "hermes_enabled": bool(
@@ -131,24 +170,107 @@ def auth_session(request: HttpRequest) -> JsonResponse:
         lambda: _session_payload(
             _actor(request),
             administrator=getattr(request, "administrator_session", None) is not None,
+            customer_demo=_customer(request) is not None,
         ),
     )
 
 
+@ensure_csrf_cookie
+@require_GET
+def customer_registration_session(_request: HttpRequest) -> JsonResponse:
+    return JsonResponse({"ready": True}, headers={"Cache-Control": "no-store"})
+
+
 @require_POST
-def auth_login(request: HttpRequest) -> JsonResponse:
+@sensitive_variables()
+def customer_register(request: HttpRequest) -> JsonResponse:
+    @sensitive_variables()
+    @transaction.atomic
     def operation() -> dict[str, Any]:
-        seed_demo_users()
+        if request.user.is_authenticated:
+            raise DemoError("already_signed_in", "Sign out before creating an account.", 409)
+        _customer_rate(request, "register")
+        body = _body(request)
+        if set(body) != {"username", "email", "password"} or not all(
+            isinstance(value, str) for value in body.values()
+        ):
+            raise DemoError(
+                "invalid_registration", "Enter a username, email address, and password."
+            )
+        username = body["username"].strip().lower()
+        email = body["email"].strip()
+        password = body["password"]
+        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{2,39}", username):
+            raise DemoError(
+                "invalid_username", "Use 3–40 letters, numbers, periods, underscores, or hyphens."
+            )
+        if len(email) > 254:
+            raise DemoError("invalid_email", "Enter a valid email address.")
+        try:
+            validate_email(email)
+        except ValidationError:
+            raise DemoError("invalid_email", "Enter a valid email address.") from None
+        if not 12 <= len(password) <= 128:
+            raise DemoError("invalid_password", "Use a password between 12 and 128 characters.")
+        user = User(username=username, email=email)
+        try:
+            validate_password(password, user)
+        except ValidationError as error:
+            raise DemoError("invalid_password", " ".join(error.messages)) from None
+        if User.objects.filter(username__iexact=username).exists() or username in DEMO_USERS:
+            raise DemoError("username_unavailable", "That username is unavailable.", 409)
+        user.set_password(password)
+        user, created = User.objects.get_or_create(
+            username=username, defaults={"email": email, "password": user.password}
+        )
+        if not created:
+            raise DemoError("username_unavailable", "That username is unavailable.", 409)
+        prefix = f"customer-{uuid4().hex}"
+        operator = DemoActor.objects.create(
+            slug=f"{prefix}-op", display_name="Maya Chen", role=DemoActor.Role.OPERATOR, user=user
+        )
+        reviewer = DemoActor.objects.create(
+            slug=f"{prefix}-review", display_name="Jordan Brooks", role=DemoActor.Role.APPROVER
+        )
+        workflow = seed_sample_workflow(operator, prefix, "customer_demo_requested")
+        CustomerDemo.objects.create(user=user, workflow=workflow, reviewer=reviewer)
+        return {"registered": True}
+
+    response = _respond(request, operation)
+    if response.status_code == 200:
+        response.status_code = 201
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@require_POST
+@sensitive_variables()
+def auth_login(request: HttpRequest) -> JsonResponse:
+    @sensitive_variables()
+    def operation() -> dict[str, Any]:
         body = _body(request)
         username = str(body.get("username", "")).strip()
         password = str(body.get("password", ""))
+        if username in DEMO_USERS:
+            seed_demo_users()
+        else:
+            _customer_rate(request, "login")
+        if len(username) > 150 or len(password) > 128:
+            raise DemoError("invalid_credentials", "Check your username and password.", 401)
         user = authenticate(request, username=username, password=password)
         if user is None:
-            raise DemoError("invalid_credentials", "Use one of the temporary demo accounts.", 401)
-        django_login(request, user)
-        if not DemoActor.objects.filter(user=user).exists():
+            raise DemoError("invalid_credentials", "Check your username and password.", 401)
+        if username in DEMO_USERS and not DemoActor.objects.filter(user=user).exists():
             reset_demo()
-        return _session_payload(actor_for_user(user))
+        try:
+            actor = actor_for_user(user)
+        except DemoError:
+            raise DemoError(
+                "invalid_credentials", "Check your username and password.", 401
+            ) from None
+        customer = CustomerDemo.objects.filter(user=user).exists()
+        django_login(request, user)
+        return _session_payload(actor, customer_demo=customer)
 
     return _respond(request, operation)
 
@@ -166,6 +288,9 @@ def auth_logout(request: HttpRequest) -> JsonResponse:
 def demo_state(request: HttpRequest) -> JsonResponse:
     def operation() -> dict[str, Any]:
         actor = _actor(request)
+        customer = _customer(request)
+        if customer:
+            return serialize_demo(customer.workflow)
         administrator = getattr(request, "administrator_session", None)
         if administrator is None or administrator.recovery_restricted:
             return serialize_demo()
@@ -308,7 +433,7 @@ def manual_event_start(request: HttpRequest) -> JsonResponse:
 def workflow_facts(request: HttpRequest, workflow_id: UUID) -> JsonResponse:
     def operation():
         actor = owner_operator(_administrator(request))
-        workflow_for(workflow_id)
+        _scoped_workflow(request, workflow_id)
         try:
             workflow = update_event_facts(workflow_id, _body(request), actor)
         except ValueError as error:
@@ -321,7 +446,7 @@ def workflow_facts(request: HttpRequest, workflow_id: UUID) -> JsonResponse:
 @require_POST
 def demo_reset(request: HttpRequest) -> JsonResponse:
     def operation() -> dict[str, Any]:
-        if getattr(request, "administrator_session", None) is not None:
+        if _customer(request) or getattr(request, "administrator_session", None) is not None:
             raise DemoError("demo_only", "Production administrators cannot reset live work.", 403)
         _operator(request)
         return serialize_demo(reset_demo())
@@ -334,7 +459,8 @@ def workflow_run(request: HttpRequest, workflow_id: UUID) -> JsonResponse:
     from .owner_events import source_kind
 
     def operation():
-        if source_kind(workflow_for(workflow_id).revision) != "synthetic":
+        _actor(request)
+        if source_kind(_scoped_workflow(request, workflow_id).revision) != "synthetic":
             return _owner_run(request, workflow_id)
         return serialize_demo(run_workflow(workflow_id, _actor(request)))
 
@@ -355,7 +481,7 @@ def _owner_run(request, workflow_id):
 def workflow_evaluate(request: HttpRequest, workflow_id: UUID) -> JsonResponse:
     def operation() -> dict[str, Any]:
         administrator = _administrator(request)
-        workflow = workflow_for(workflow_id)
+        workflow = _scoped_workflow(request, workflow_id)
         try:
             run_fixed_judge(workflow, administrator)
         except ValueError as error:
@@ -371,17 +497,21 @@ def workflow_evaluate(request: HttpRequest, workflow_id: UUID) -> JsonResponse:
 
 @require_POST
 def workflow_answers(request: HttpRequest, workflow_id: UUID) -> JsonResponse:
-    return _respond(
-        request,
-        lambda: serialize_demo(answer_questions(workflow_id, _actor(request), _body(request))),
-    )
+    def operation() -> dict[str, Any]:
+        actor = _actor(request)
+        _scoped_workflow(request, workflow_id)
+        return serialize_demo(answer_questions(workflow_id, actor, _body(request)))
+
+    return _respond(request, operation)
 
 
 @require_POST
 def workflow_submit(request: HttpRequest, workflow_id: UUID) -> JsonResponse:
     def operation() -> dict[str, Any]:
-        submit_workflow(workflow_id, _actor(request))
-        return serialize_demo(workflow_for(workflow_id))
+        actor = _actor(request)
+        workflow = _scoped_workflow(request, workflow_id)
+        submit_workflow(workflow_id, actor)
+        return serialize_demo(workflow)
 
     return _respond(request, operation)
 
@@ -389,10 +519,22 @@ def workflow_submit(request: HttpRequest, workflow_id: UUID) -> JsonResponse:
 @require_POST
 def approval_decision(request: HttpRequest, approval_id: UUID) -> JsonResponse:
     def operation() -> dict[str, Any]:
+        actor = _actor(request)
+        workflow_id = (
+            ApprovalRequest.objects.filter(pk=approval_id)
+            .values_list("workflow_id", flat=True)
+            .first()
+        )
+        if workflow_id is None:
+            raise DemoError("approval_not_found", "The approval request does not exist.", 404)
+        _scoped_workflow(request, workflow_id)
+        customer = _customer(request)
+        if customer and request.headers.get("X-Demo-Actor") == "jordan":
+            actor = customer.reviewer
         body = _body(request)
         approval = decide_approval(
             approval_id,
-            _actor(request),
+            actor,
             str(body.get("decision", "")),
             str(body.get("package_hash", "")),
             str(body.get("reason", "")),

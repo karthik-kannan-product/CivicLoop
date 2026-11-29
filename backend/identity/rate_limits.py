@@ -73,6 +73,14 @@ def check_recovery_limit(
     )
 
 
+def check_customer_demo_limit(*, operation: str, source_ip: str | None) -> None:
+    _check_limit(
+        scope=RateLimitScope(_scope_key("customer-demo", operation, source_ip or "unknown")),
+        maximum=5 if operation == "register" else 25,
+        window_seconds=15 * 60,
+    )
+
+
 def record_limit_success(scope: RateLimitScope) -> None:
     try:
         cache.delete(scope.cache_key)

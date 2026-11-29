@@ -971,6 +971,72 @@ paths:
           $ref: '#/components/responses/ProblemResponse'
         '404':
           $ref: '#/components/responses/ProblemResponse'
+  /api/v1/auth/registration:
+    get:
+      tags: [Authentication]
+      operationId: prepareCustomerRegistration
+      summary: Set a CSRF cookie for public demo registration
+      security: []
+      responses:
+        '200':
+          description: Ready for registration
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ready]
+                properties:
+                  ready:
+                    const: true
+  /api/v1/auth/register:
+    post:
+      tags: [Authentication]
+      operationId: registerCustomerDemo
+      summary: Register and request a private synthetic demo
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, email, password]
+              properties:
+                username:
+                  type: string
+                  minLength: 3
+                  maxLength: 40
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                password:
+                  type: string
+                  format: password
+                  minLength: 12
+                  maxLength: 128
+      responses:
+        '201':
+          description: Private demo created. Sign in to open it.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [registered]
+                properties:
+                  registered:
+                    const: true
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+        '429':
+          $ref: '#/components/responses/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/ProblemResponse'
   /api/v1/auth/session:
     get:
       tags:
@@ -1249,6 +1315,12 @@ paths:
       parameters:
       - $ref: '#/components/parameters/ApprovalId'
       - $ref: '#/components/parameters/CsrfToken'
+      - name: X-Demo-Actor
+        in: header
+        description: Selects the simulated reviewer for the signed-in customer's own demo.
+        schema:
+          type: string
+          enum: [maya, jordan]
       requestBody:
         required: true
         content:

@@ -24,6 +24,16 @@ class DemoActor(models.Model):
         return self.display_name
 
 
+class CustomerDemo(models.Model):
+    user = models.OneToOneField(User, on_delete=models.PROTECT)
+    workflow = models.OneToOneField("Workflow", on_delete=models.PROTECT)
+    reviewer = models.OneToOneField(DemoActor, on_delete=models.PROTECT)
+    requested_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"Customer demo {self.pk}"
+
+
 class Event(models.Model):
     slug = models.SlugField(unique=True)
     title = models.CharField(max_length=240)

@@ -55,7 +55,7 @@ test("renders a useful not-found page for unknown public paths", () => {
   );
 });
 
-test("homepage offers contact, a browser demo, and transparent development paths", () => {
+test("homepage offers registration, customer sign-in, and contact", () => {
   renderPublicEntry("/");
 
   for (const link of screen.getAllByRole("link", { name: "Book a conversation" })) {
@@ -64,9 +64,13 @@ test("homepage offers contact, a browser demo, and transparent development paths
       "https://calendar.proton.me/bookings#KkKDMGq1h4GQZfzYq7jvGNFicfShuijjIRF3Wtg8ods=",
     );
   }
-  expect(screen.getByRole("link", { name: "Try the browser demo" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Request a demo" })).toHaveAttribute(
     "href",
-    "https://karthik-kannan-product.github.io/CivicLoop/",
+    "/register",
+  );
+  expect(screen.getByRole("link", { name: "Sign in to your demo" })).toHaveAttribute(
+    "href",
+    "/customer-login",
   );
   expect(
     screen.getByRole("link", { name: "Follow the development on GitHub" }),
@@ -95,9 +99,9 @@ test("login gateway separates sandbox and owner identities", () => {
   expect(
     screen.getByText(/Sandbox and owner identities are separate/),
   ).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Enter the sandbox" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Sign in to your demo" })).toHaveAttribute(
     "href",
-    "/sandbox",
+    "/customer-login",
   );
   expect(
     screen.getByRole("link", { name: "Open owner administration" }),

@@ -15,7 +15,8 @@
         "display_name": { "type": "string" },
         "role": { "enum": ["operator", "approver"] },
         "administrator": { "type": "boolean" },
-        "hermes_enabled": { "type": "boolean" }
+        "hermes_enabled": { "type": "boolean" },
+        "customer_demo": { "const": true }
       }
     }
   }
