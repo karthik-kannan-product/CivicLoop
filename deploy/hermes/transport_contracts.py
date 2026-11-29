@@ -29,6 +29,7 @@ _DIGEST = re.compile(r"[a-f0-9]{64}")
 _ACTOR = re.compile(r"[A-Za-z0-9_-]{1,50}")
 _CAPABILITY = re.compile(r"cap_[A-Za-z0-9_-]{43,125}")
 _MODEL_ALIAS = re.compile(r"[a-z][a-z0-9_-]{2,63}")
+_GATEWAY_ROUTE = re.compile(r"civicloop-[a-f0-9]{32}")
 _DATE_TIME = re.compile(
     r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
     r"(?:\.[0-9]+)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])"
@@ -68,10 +69,11 @@ class ScopeBinding:
     max_input_tokens: int
     max_output_tokens: int
     max_cost_microusd: int
+    gateway_route: str | None = None
 
     @classmethod
     def from_dict(cls, value: object, *, now: datetime | None = None) -> ScopeBinding:
-        if not isinstance(value, dict) or set(value) != _FIELDS:
+        if not isinstance(value, dict) or set(value) not in (_FIELDS, _FIELDS | {"gateway_route"}):
             raise ValueError("transport scope fields are invalid")
         current = now if now is not None else datetime.now(UTC)
         if current.tzinfo is None or current.utcoffset() is None:
@@ -123,6 +125,10 @@ class ScopeBinding:
             max_cost_microusd=_bounded_integer(
                 value["max_cost_microusd"], label="cost budget", maximum=1_000_000_000
             ),
+            gateway_route=(
+                _matched(value["gateway_route"], _GATEWAY_ROUTE, label="gateway route")
+                if "gateway_route" in value else None
+            ),
         )
 
     def safe_metadata(self) -> dict[str, str | int]:
@@ -140,4 +146,5 @@ class ScopeBinding:
             "max_input_tokens": self.max_input_tokens,
             "max_output_tokens": self.max_output_tokens,
             "max_cost_microusd": self.max_cost_microusd,
+            **({"gateway_route": self.gateway_route} if self.gateway_route is not None else {}),
         }

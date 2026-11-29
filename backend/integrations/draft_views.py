@@ -69,7 +69,7 @@ def _operation(request, operation_id):
     return operation, session
 
 
-def _body(request, keys):
+def _body(request, keys, *, optional=()):
     length = int(request.META.get("CONTENT_LENGTH") or "0")
     if request.content_type != "application/json" or not 0 <= length <= 4096:
         raise ValueError
@@ -86,7 +86,7 @@ def _body(request, keys):
         return result
 
     value = json.loads(raw, object_pairs_hook=unique)
-    if not isinstance(value, dict) or set(value) != set(keys):
+    if not isinstance(value, dict) or not set(keys) <= set(value) <= (set(keys) | set(optional)):
         raise ValueError
     return value
 

@@ -381,6 +381,20 @@ def test_inference_retries_get_fresh_wire_compatible_assertions(transport):
     assert assertions[0].token_ceiling == binding().max_output_tokens
 
 
+def test_configured_extra_route_is_signed_and_resists_caller_model_override(transport):
+    server, calls, _, _ = transport
+    route = "civicloop-" + "a" * 32
+    server.route_pricing[route] = TransportPricing(1_000_000, 1_000_000)
+    assert register(server, value=binding(gateway_route=route))[0] == 200
+    assert post(server, INFERENCE_PATH, inference() | {"model": route})[0] == 400
+    assert post(server, INFERENCE_PATH, inference())[0] == 200
+    _, headers, payload = calls[0]
+    assert json.loads(payload)["model"] == route
+    assertion = next(value for key, value in headers.items()
+                     if key.lower() == "x-civicloop-budget-assertion")
+    assert _verify_budget_assertion(assertion, key=KEY, alias=route, now=NOW).model_alias == route
+
+
 def test_delayed_run_a_cannot_borrow_run_b_authority(transport):
     server, calls, _, _ = transport
     assert register(server)[0] == 200

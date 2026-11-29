@@ -130,10 +130,20 @@ test.each([
       username: "synthetic.owner", display_name: "Synthetic Owner", ...session,
     } });
     if (path === "/api/v1/eventbrite/events") return jsonResponse({ events: [] });
-    return jsonResponse({ ...baseState, workflow: { ...baseState.workflow, status: "ready_for_review" } });
+    return jsonResponse({ ...baseState, deployment_mode: "server", workflow: { ...baseState.workflow, status: "ready_for_review" } });
   }));
   render(<App />);
   await screen.findByRole("heading", { name: facts.title });
+  if (session.shown) {
+    expect(screen.getByRole("link", { name: "Administration" })).toHaveAttribute("href", "/admin/integrations");
+    const ownerNav = within(screen.getByRole("navigation", { name: "Owner workspace" }));
+    expect(ownerNav.getByRole("link", { name: "Events" })).toHaveAttribute("href", "#events");
+    expect(ownerNav.getByRole("link", { name: "Emails" })).toHaveAttribute("href", "#emails");
+    expect(ownerNav.getByRole("link", { name: "Hermes" })).toHaveAttribute("href", "#hermes");
+  } else {
+    expect(screen.queryByRole("link", { name: "Administration" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Owner workspace" })).not.toBeInTheDocument();
+  }
   const button = screen.queryByRole("button", { name: "Generate with Hermes" });
   if (!session.shown) expect(button).toBeNull();
   else if (session.enabled) expect(button).toBeEnabled();

@@ -9,13 +9,13 @@ const operationLabels: Record<PendingOperation["operation_kind"], string> = {
   create_iterable_reminder_draft: "Pending Iterable reminder draft",
 };
 
-export function PendingOperationsPanel({ operations, runId, revisionId, ownerReview = false }: { operations: PendingOperation[]; runId?: string; revisionId?: number; ownerReview?: boolean }) {
+export function PendingOperationsPanel({ operations, runId, revisionId, ownerReview = false, emailOnly = false }: { operations: PendingOperation[]; runId?: string; revisionId?: number; ownerReview?: boolean; emailOnly?: boolean }) {
   const titleId = useId();
   return (
     <section className="review-package" aria-labelledby={titleId}>
-      <h3 id={titleId}>Pending draft operations</h3>
+      <h3 id={titleId}>{emailOnly ? "Pending Iterable drafts" : "Pending draft operations"}</h3>
       <p>These are reviewable intents. Provider execution and receipts are shown separately.</p>
-      {operations.length === 0 ? <p>No pending draft operations.</p> : (
+      {operations.length === 0 ? <p>{emailOnly ? "Generate with Hermes to prepare email drafts for review." : "No pending draft operations."}</p> : (
         <div className="asset-stack">
           {operations.map((operation) => (
             <article className="asset" key={operation.operation_id}>

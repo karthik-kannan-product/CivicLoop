@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 from agents.hermes import HermesClient, SafeRunFailure
+from django.conf import settings
 from django.test import override_settings
 from django.utils import timezone
 
@@ -25,7 +26,11 @@ def run():
             revision_digest="a" * 64,
             actor=SimpleNamespace(slug="synthetic-operator"),
         ),
-        model_profile=SimpleNamespace(max_input_tokens=1000, max_output_tokens=100),
+        model_profile=SimpleNamespace(
+            max_input_tokens=1000, max_output_tokens=100,
+            profile_id=settings.CIVICLOOP_HERMES_PROFILE_ID,
+            revision=settings.CIVICLOOP_HERMES_PROFILE_REVISION,
+        ),
         routing_policy=SimpleNamespace(per_run_limit_microusd=5000),
     )
 

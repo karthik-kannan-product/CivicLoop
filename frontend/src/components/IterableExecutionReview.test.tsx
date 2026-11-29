@@ -94,9 +94,33 @@ test("owner specified sender and region are the only submitted content configura
   vi.mocked(prepareIterable).mockResolvedValue({ ...review, template_execution: null });
   vi.mocked(submitTemplate).mockResolvedValue(template);
   render(<IterableExecutionReview runId="run" intentId="intent" revisionId={7} />); await flush();
-  for (const [label, value] of [["Sender display name", "Owner sender"], ["Sender email", "sender@example.test"], ["Reply to email", "reply@example.test"], ["Account message type ID", "7"], ["Account region", "eu"]]) {
+  for (const [label, value] of [["Sender display name", "Owner sender"], ["Sender email", "sender@example.test"], ["Reply to email", "reply@example.test"], ["Account message type ID", "7"], ["Legacy account region", "eu"]]) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   }
   fireEvent.click(screen.getByRole("button", { name: "Prepare exact template request" })); await flush();
   expect(vi.mocked(submitTemplate).mock.calls[0].slice(0, 4)).toEqual(["run", "intent", { fromEmail: "sender@example.test", fromName: "Owner sender", replyToEmail: "reply@example.test", messageTypeId: 7 }, "eu"]);
+});
+
+test("Sandbox is initially selected and switching to Production binds that project", async () => {
+  const sandbox = { environment: "sandbox", project_id: 100, region: "us", available: true } as const;
+  const production = { environment: "production", project_id: 200, region: "eu", available: true } as const;
+  vi.mocked(prepareIterable).mockResolvedValue({
+    ...review, template_execution: null, destinations: [sandbox, production],
+  });
+  vi.mocked(submitTemplate).mockResolvedValue({
+    ...template, provider_configuration: { region: "eu", destination: production },
+  });
+  render(<IterableExecutionReview runId="run" intentId="intent" revisionId={7} />);
+  await flush();
+  const select = screen.getByLabelText("Iterable destination");
+  expect(select).toHaveValue("sandbox");
+  fireEvent.change(select, { target: { value: "production" } });
+  for (const [label, value] of [["Sender display name", "Owner sender"], ["Sender email", "sender@example.test"], ["Reply to email", "reply@example.test"], ["Account message type ID", "7"]]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Prepare exact template request" }));
+  await flush();
+  expect(vi.mocked(submitTemplate).mock.calls[0][3]).toBe("eu");
+  expect(vi.mocked(submitTemplate).mock.calls[0][5]).toEqual(production);
+  expect(screen.getByText(/Iterable Production · project 200/)).toBeInTheDocument();
 });

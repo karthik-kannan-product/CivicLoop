@@ -35,6 +35,7 @@
     "actor_id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,50}(?![\\s\\S])", "maxLength": 50 },
     "capability": { "type": "string", "pattern": "^cap_[A-Za-z0-9_-]{43,125}(?![\\s\\S])", "maxLength": 129, "writeOnly": true },
     "model_alias": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}(?![\\s\\S])", "maxLength": 64 },
+    "gateway_route": { "type": "string", "pattern": "^civicloop-[a-f0-9]{32}(?![\\s\\S])" },
     "expires_at": { "type": "string", "format": "date-time", "maxLength": 40 },
     "max_inferences": { "type": "integer", "minimum": 1, "maximum": 1000 },
     "max_input_tokens": { "type": "integer", "minimum": 1, "maximum": 1000000 },

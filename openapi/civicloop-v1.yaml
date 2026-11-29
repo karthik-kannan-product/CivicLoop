@@ -16,12 +16,181 @@ tags:
 - name: Administrator security
 - name: Administrator integrations
 - name: Agent observability
+- name: Owner evaluations
 - name: Hermes pending operations
 - name: Internal agent control
 - name: LaunchLoop
 - name: Approvals
 - name: Health
 paths:
+  /api/v1/hermes-models:
+    get:
+      operationId: listHermesModels
+      tags: [Hermes pending operations]
+      summary: List enrolled Hermes profiles
+      parameters:
+      - name: catalog
+        in: query
+        description: Set to 1 to include models visible to the configured OpenAI connection.
+        schema: {type: string, enum: ['1']}
+      responses:
+        '200':
+          description: Exact profile IDs, revisions, model IDs and default status, with optional catalog.
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '503':
+          $ref: '#/components/responses/ProblemResponse'
+  /api/v1/owner-monitoring:
+    get:
+      operationId: getOwnerMonitoring
+      tags: [Agent observability]
+      summary: Read bounded, content-free owner run metrics and recent trace references
+      parameters:
+      - name: days
+        in: query
+        schema: {type: integer, enum: [7, 14, 30], default: 7}
+      responses:
+        '200':
+          description: UTC daily counts, outcomes, token use, cost and mean latency for Hermes and evaluations.
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+  /api/v1/evaluation-cases:
+    get:
+      tags: [Owner evaluations]
+      operationId: listOwnerEvaluationCases
+      summary: List saved synthetic case versions and enrolled OpenAI profiles
+      responses:
+        '200':
+          description: Up to 50 owned case versions and 40 eligible model profiles, plus the configured Phoenix link.
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+    post:
+      tags: [Owner evaluations]
+      operationId: saveOwnerEvaluationCase
+      summary: Append a synthetic case version
+      description: Set parent to null for a new case or to the current saved version ID for a revision.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title, prompt, required_text, forbidden_text, parent, synthetic]
+              properties:
+                title: {type: string, minLength: 1, maxLength: 120}
+                prompt: {type: string, minLength: 1, maxLength: 1500}
+                required_text: {type: string, maxLength: 120}
+                forbidden_text: {type: string, maxLength: 120}
+                parent: {type: [string, 'null'], format: uuid}
+                synthetic: {const: true}
+      responses:
+        '201':
+          description: The new immutable case version.
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+  /api/v1/evaluation-cases/{caseVersion}/attempts:
+    parameters: &evaluation_case_version
+    - name: caseVersion
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    get:
+      tags: [Owner evaluations]
+      operationId: listOwnerEvaluationAttempts
+      summary: Compare attempts against the same immutable version
+      responses:
+        '200':
+          description: Up to 30 attempts with verdicts, checks, usage and optional trace IDs, plus up to 20 guardrail decisions for the case.
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+  /api/v1/evaluation-cases/{caseVersion}/run:
+    parameters: *evaluation_case_version
+    post:
+      tags: [Owner evaluations]
+      operationId: runOwnerEvaluationCase
+      summary: Score supplied text or run an enrolled model without tools
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request_id, profile_id, sample_output]
+              properties:
+                request_id: {type: string, format: uuid}
+                profile_id: {type: [integer, 'null'], minimum: 1}
+                sample_output: {type: [string, 'null'], maxLength: 4000}
+      responses:
+        '200':
+          description: Replay of the same attempt without another provider call.
+        '201':
+          description: New attempt with an advisory verdict or an unavailable outcome.
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+  /api/v1/evaluation-cases/{caseVersion}/guardrail:
+    parameters: *evaluation_case_version
+    post:
+      tags: [Owner evaluations]
+      operationId: decideOwnerEvaluationGuardrail
+      summary: Approve or disable an exact Hermes exclusion rule
+      description: Enable using an owned failed attempt that matched the exclusion. Disable with a null attempt ID. The previous decision ID prevents stale approvals.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled, attempt_id, previous_id]
+              properties:
+                enabled: {type: boolean}
+                attempt_id: {type: [string, 'null'], format: uuid}
+                previous_id: {type: [integer, 'null'], minimum: 1}
+      responses:
+        '200':
+          description: This exact exclusion is already enabled.
+        '201':
+          description: The new immutable owner decision.
+        '400':
+          $ref: '#/components/responses/ProblemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '403':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
   /api/v1/agent-runs/{runId}/pending-operations/{intentId}/draft-review:
     parameters:
     - name: runId
@@ -448,6 +617,11 @@ paths:
                 revision_id:
                   type: integer
                   minimum: 1
+                profile_id: {type: string, pattern: '^[a-z0-9_-]{1,64}$'}
+                profile_revision: {type: integer, minimum: 1, maximum: 2147483647}
+              dependentRequired:
+                profile_id: [profile_revision]
+                profile_revision: [profile_id]
       responses:
         '202':
           description: Original queued start receipt, including exact replay

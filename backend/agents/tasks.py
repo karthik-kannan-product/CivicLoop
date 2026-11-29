@@ -10,9 +10,11 @@ from django.conf import settings
 from django.db import DatabaseError, transaction
 from django.db.models import Max
 from django.utils import timezone
+from evaluations.guardrails import active_rules, blocking_rule
+from evaluations.models import GuardrailRunPolicy
 from launchloop.engine import prepare_package
 from launchloop.models import AuditEvent, DemoActor, Workflow
-from launchloop.owner_events import owner_session, prepare_owner_package, source_kind
+from launchloop.owner_events import draft_scope, owner_session, prepare_owner_package, source_kind
 from launchloop.services import package_hash
 from observability.runtime import get_runtime
 from opentelemetry.context import Context
@@ -26,11 +28,12 @@ from agents.budgets import (
     settle_budget,
 )
 from agents.capabilities import (
-    TOOLS,
     issue_workflow_capability,
+    revision_tools,
     revoke_workflow_capability,
     token_digest,
 )
+from agents.model_options import admitted_route, configured_default
 from agents.models import (
     AgentRun,
     AgentRunControl,
@@ -72,6 +75,7 @@ def start_hermes_run(
     revision_id: int,
     actor_slug: str,
     owner_session_id=None,
+    model_selection=None,
 ) -> AgentRun:
     """Replay an owner-bound receipt or commit one receipt and one queued run."""
     if (
@@ -97,6 +101,9 @@ def start_hermes_run(
                     or receipt.actor_id != actor.slug
                     or receipt.workflow_id != workflow_id
                     or receipt.revision_id != revision_id
+                    or (model_selection is not None and model_selection != (
+                        receipt.run.model_profile.profile_id, receipt.run.model_profile.revision,
+                    ))
                 ):
                     raise HermesStartConflict()
                 return receipt.run
@@ -105,6 +112,7 @@ def start_hermes_run(
                 revision_id=revision_id,
                 actor_slug=actor_slug,
                 owner_session_id=owner_session_id,
+                model_selection=model_selection,
             )
             HermesStartReceipt.objects.create(
                 id=idempotency_key,
@@ -175,15 +183,24 @@ def _ready(workflow, revision_id, expected_hash=None):
 
 def _owner_ready(workflow, revision_id, actor, session, expected_hash=None):
     try:
+        package = prepare_owner_package(workflow.revision.snapshot)
+        eventbrite_ready = (
+            draft_scope(workflow.revision) == "eventbrite_only"
+            and workflow.status == Workflow.Status.NEEDS_INPUT
+            and package["missing_fields"] == ["signup_url"]
+        )
+        copy_ready = (
+            workflow.status in (Workflow.Status.READY_FOR_REVIEW, Workflow.Status.IN_REVIEW)
+            and package["status"] == "ready_for_review"
+        )
         return (
             session is not None
             and source_kind(workflow.revision) in ("manual", "eventbrite")
             and workflow.revision.author_id == actor.pk
             and workflow.revision_id == revision_id
             and workflow.revision.event_id == workflow.event_id
-            and workflow.status in (Workflow.Status.READY_FOR_REVIEW, Workflow.Status.IN_REVIEW)
-            and workflow.package.get("status") == "ready_for_review"
-            and prepare_owner_package(workflow.revision.snapshot) == workflow.package
+            and (eventbrite_ready or copy_ready)
+            and package == workflow.package
             and package_hash(workflow.package) == workflow.package_hash
             and (expected_hash is None or expected_hash == workflow.package_hash)
         )
@@ -239,7 +256,8 @@ def _timeout():
 
 
 def queue_hermes_run(
-    *, workflow_id: UUID, revision_id: int, actor_slug: str, owner_session_id=None
+    *, workflow_id: UUID, revision_id: int, actor_slug: str, owner_session_id=None,
+    model_selection=None,
 ) -> AgentRun:
     try:
         with transaction.atomic():
@@ -266,11 +284,16 @@ def queue_hermes_run(
             )
             if not _operator(actor) or not ready:
                 raise HermesAdmissionDenied()
+            profile_id, profile_revision = model_selection or configured_default()
             profile = ModelProfile.objects.get(
-                profile_id=settings.CIVICLOOP_HERMES_PROFILE_ID,
-                revision=settings.CIVICLOOP_HERMES_PROFILE_REVISION,
+                profile_id=profile_id,
+                revision=profile_revision,
                 purpose="workflow",
             )
+            try:
+                admitted_route(profile)
+            except ValueError:
+                raise HermesAdmissionDenied() from None
             policy = RoutingPolicy.objects.get(model_profile=profile, purpose="workflow")
             correlation_id = uuid.uuid4()
             run_id = uuid.uuid5(uuid.NAMESPACE_URL, "urn:civicloop:run:" + str(correlation_id))
@@ -301,6 +324,12 @@ def queue_hermes_run(
             )
             HermesRunBinding.objects.create(
                 run=run, actor=actor, correlation_id=correlation_id, owner_session=session
+            )
+            GuardrailRunPolicy.objects.create(
+                run=run,
+                decision_ids=list(
+                    active_rules(actor.user_id).order_by("pk").values_list("pk", flat=True)
+                ),
             )
             AgentRunControl.objects.create(run=run, lease_expires_at=lease)
             lane.active_run = run
@@ -488,14 +517,21 @@ def _validate_result(run, control, result):
         ):
             raise WorkerFailure("invalid_output")
         validate(proposal.content, PROPOSAL)
+        guardrail = blocking_rule(run.hermes_binding.actor.user_id, proposal.content, run_id=run.pk)
+        if guardrail is not None:
+            raise WorkerFailure("invalid_output")
         proposal_ids.append(proposal.id)
     # Validate every operation of this run, including proposals omitted from the final answer.
     operations = list(DraftOperation.objects.filter(proposal__capability_id=control.capability_id))
-    required_operations = {
-        ("eventbrite", "create_eventbrite_draft"),
-        ("iterable", "create_iterable_email_draft"),
-        ("iterable", "create_iterable_reminder_draft"),
-    }
+    required_operations = set()
+    tools = revision_tools(run.event_revision)
+    if "request_eventbrite_draft" in tools:
+        required_operations.add(("eventbrite", "create_eventbrite_draft"))
+    if "request_iterable_drafts" in tools:
+        required_operations.update({
+            ("iterable", "create_iterable_email_draft"),
+            ("iterable", "create_iterable_reminder_draft"),
+        })
     for operation in operations:
         if (
             operation.proposal_id not in proposal_ids
@@ -603,7 +639,7 @@ def _execute_hermes_run(run_id, span):
                 workflow_id=run.workflow_id,
                 revision_id=run.event_revision_id,
                 actor_id=run.hermes_binding.actor_id,
-                tools=TOOLS,
+                tools=revision_tools(workflow.revision),
                 lifetime_seconds=min(remaining, 300),
             )
             capability = WorkflowCapability.objects.select_for_update().get(

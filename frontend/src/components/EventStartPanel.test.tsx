@@ -28,6 +28,8 @@ test("shows the safe zero-event state without blocking manual work", async () =>
   render(<EventStartPanel onStarted={vi.fn()} />);
 
   expect(await screen.findByText(/No Eventbrite events are available/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Start manual brief" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: "New event" }));
   expect(screen.getByRole("button", { name: "Start manual brief" })).toBeEnabled();
 });
 
@@ -51,8 +53,8 @@ test("loads more draft pages and shows completion", async () => {
     .mockResolvedValueOnce({ events: [draft], next_cursor: "opaque-next", has_more: true, complete: false })
     .mockResolvedValueOnce({ events: [draft, { ...draft, id: "2", title: "Second Forum" }], next_cursor: null, has_more: false, complete: true });
   render(<EventStartPanel onStarted={vi.fn()} />);
-  const { fireEvent } = await import("@testing-library/react");
-  fireEvent.click(await screen.findByRole("button", { name: "Refresh events" }));
+  await screen.findByText(/No Eventbrite events are available/);
+  fireEvent.click(screen.getByRole("button", { name: "Refresh events" }));
   fireEvent.click(await screen.findByRole("button", { name: "Load more drafts" }));
   expect(await screen.findByText("Second Forum")).toBeInTheDocument();
   expect(screen.getAllByText("Draft Forum")).toHaveLength(1);
@@ -61,26 +63,32 @@ test("loads more draft pages and shows completion", async () => {
   expect(screen.queryByRole("button", { name: "Load more drafts" })).not.toBeInTheDocument();
 });
 
-test("manual creation sends every confirmed public fact without provenance markers", async () => {
+test("new event creation keeps entered facts across switches and accepts an unknown signup URL", async () => {
   vi.mocked(api.listEventbriteEvents).mockResolvedValue([]);
   const created = { event: { id: "new-event" } } as DemoState;
   vi.mocked(api.startManualEvent).mockResolvedValue(created);
   const onStarted = vi.fn();
   render(<EventStartPanel onStarted={onStarted} />);
+  await screen.findByText(/No Eventbrite events are available/);
+  fireEvent.click(screen.getByRole("radio", { name: "New event" }));
   const facts = {
     title: "Community Forum", date: "2026-12-12", start_time: "10:00", end_time: "12:00",
     timezone: "Europe/London", city: "London", region: "England", country: "GB",
     venue_name: "Community Hall", venue_address: "12 Example Road",
-    access_instructions: "Step-free entrance on Example Road", signup_url: "https://example.test/forum",
+    access_instructions: "Step-free entrance on Example Road", signup_url: "",
   };
   const form = screen.getByRole("button", { name: "Start manual brief" }).closest("form")!;
   expect(form.checkValidity()).toBe(false);
   for (const field of eventFactFields) {
+    if (field.name === "signup_url") continue;
     fireEvent.change(screen.getByLabelText(field.label), { target: { value: facts[field.name] } });
   }
+  fireEvent.click(screen.getByRole("radio", { name: "Eventbrite drafts" }));
+  expect(screen.queryByRole("button", { name: "Start manual brief" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: "New event" }));
+  expect(screen.getByLabelText("Event title")).toHaveValue(facts.title);
   expect(form.checkValidity()).toBe(true);
   fireEvent.submit(form);
-  expect(await screen.findByText(/No Eventbrite events are available/)).toBeInTheDocument();
+  await vi.waitFor(() => expect(onStarted).toHaveBeenCalledWith(created));
   expect(api.startManualEvent).toHaveBeenCalledWith(facts);
-  expect(onStarted).toHaveBeenCalledWith(created);
 });

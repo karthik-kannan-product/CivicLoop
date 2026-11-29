@@ -82,6 +82,15 @@ def source_kind(revision):
     return "manual" if revision.snapshot.get("owner_event") is True else "unsupported"
 
 
+def draft_scope(revision):
+    source = source_kind(revision)
+    if source == "eventbrite":
+        return "emails_only"
+    if source == "manual" and not revision.snapshot.get("signup_url", "").strip():
+        return "eventbrite_only"
+    return "event_and_emails"
+
+
 def owner_session(actor, session_id):
     from django.utils import timezone
 

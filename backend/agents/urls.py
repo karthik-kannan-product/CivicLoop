@@ -1,12 +1,14 @@
 from django.urls import path
 from integrations import draft_views, iterable_views
 
-from agents import views
+from agents import monitoring, views
 
 # Not included by civicloop.urls: only the dedicated MCP process installs these.
 internal_urlpatterns = [path("internal/v1/mcp", views.mcp_endpoint, name="internal-mcp")]
 
 urlpatterns = [
+    path("owner-monitoring", monitoring.owner_monitoring, name="owner-monitoring"),
+    path("hermes-models", views.hermes_models, name="hermes-models"),
     path(
         "agent-runs/<uuid:run_id>/pending-operations/<uuid:intent_id>/iterable-review",
         iterable_views.prepare,

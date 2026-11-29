@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { approveIterable, executeIterable, prepareIterable, reconcileIterable, submitCampaign, submitTemplate } from "../iterableDraftApi";
-import type { IterableExecution, IterablePreparation, Sender } from "../iterableDraftApi";
+import type { IterableEnvironment, IterableExecution, IterablePreparation, Sender } from "../iterableDraftApi";
+
+const environmentName = { sandbox: "Sandbox", production: "Production" };
 
 function ids(value: string, required: boolean) {
   if (!value.trim() && !required) return [];
@@ -14,6 +16,7 @@ export function IterableExecutionReview({ runId, intentId, revisionId }: { runId
   const [review, setReview] = useState<IterablePreparation | null>(null);
   const [sender, setSender] = useState<Sender>({ fromEmail: "", fromName: "", replyToEmail: "", messageTypeId: 0 });
   const [region, setRegion] = useState<"us" | "eu">("us");
+  const [environment, setEnvironment] = useState<IterableEnvironment>("sandbox");
   const [name, setName] = useState("");
   const [audience, setAudience] = useState("");
   const [suppression, setSuppression] = useState("");
@@ -22,6 +25,8 @@ export function IterableExecutionReview({ runId, intentId, revisionId }: { runId
   const [message, setMessage] = useState("");
   const generation = useRef(0);
   const controllers = useRef(new Set<AbortController>());
+  const destinations = review?.destinations ?? [];
+  const selected = destinations.find((destination) => destination.environment === environment);
   function validate(value: IterablePreparation) {
     if (value.revision_id !== revisionId) throw new Error();
     for (const item of [value.template_execution, value.campaign_execution]) {
@@ -29,13 +34,16 @@ export function IterableExecutionReview({ runId, intentId, revisionId }: { runId
     }
     if (value.template_execution && value.template_execution.step !== "template") throw new Error();
     if (value.campaign_execution && (value.campaign_execution.step !== "campaign" || value.campaign_execution.payload.scheduleSend !== false)) throw new Error();
+    const template = value.template_execution?.provider_configuration.destination;
+    const campaign = value.campaign_execution?.provider_configuration.destination;
+    if (value.campaign_execution && (template?.project_id !== campaign?.project_id || template?.environment !== campaign?.environment)) throw new Error();
     return value;
   }
   useEffect(() => {
     const current = ++generation.current;
     const controller = new AbortController(); controllers.current.add(controller);
     setReview(null); setBusy(true); setUncertain(false); setMessage(""); setName(""); setAudience(""); setSuppression("");
-    setSender({ fromEmail: "", fromName: "", replyToEmail: "", messageTypeId: 0 }); setRegion("us");
+    setSender({ fromEmail: "", fromName: "", replyToEmail: "", messageTypeId: 0 }); setRegion("us"); setEnvironment("sandbox");
     void prepareIterable(runId, intentId, controller.signal).then((value) => {
       if (!controller.signal.aborted && current === generation.current) setReview(validate(value));
     }).catch(() => { if (!controller.signal.aborted && current === generation.current) setMessage("The Iterable review could not be loaded."); })
@@ -45,6 +53,7 @@ export function IterableExecutionReview({ runId, intentId, revisionId }: { runId
 
   async function action(kind: "template" | "campaign" | "approve" | "execute" | "reconcile" | "refresh", operation?: IterableExecution) {
     if (busy || (uncertain && kind !== "refresh")) return;
+    if (kind === "template" && destinations.length && !selected?.available) return;
     let lists: number[] = [], suppressions: number[] = [];
     if (kind === "campaign") {
       try { lists = ids(audience, true); suppressions = ids(suppression, false); }
@@ -59,13 +68,17 @@ export function IterableExecutionReview({ runId, intentId, revisionId }: { runId
         if (controller.signal.aborted || current !== generation.current) return;
         setReview(validate(value)); setUncertain(false); return;
       }
-      const result = kind === "template" ? await submitTemplate(runId, intentId, sender, region, controller.signal)
+      const result = kind === "template" ? await submitTemplate(runId, intentId, sender, selected?.region ?? region, controller.signal, selected)
         : kind === "campaign" ? await submitCampaign(runId, intentId, { name, listIds: lists, suppressionListIds: suppressions }, controller.signal)
           : operation && kind === "approve" ? await approveIterable(operation, controller.signal)
             : operation && kind === "execute" ? await executeIterable(operation, controller.signal)
               : operation && kind === "reconcile" ? await reconcileIterable(operation, controller.signal) : null;
       if (controller.signal.aborted || current !== generation.current) return;
       if (!result || !review || (operation && (result.operation_id !== operation.operation_id || result.step !== operation.step))) throw new Error();
+      if (kind === "template" && selected && (
+        result.provider_configuration.destination?.project_id !== selected.project_id ||
+        result.provider_configuration.destination?.environment !== selected.environment
+      )) throw new Error();
       const value = { ...review, [result.step === "template" ? "template_execution" : "campaign_execution"]: result };
       setReview(validate(value)); setUncertain(false);
     } catch {
@@ -77,12 +90,13 @@ export function IterableExecutionReview({ runId, intentId, revisionId }: { runId
   const locked = busy || uncertain;
   function execution(operation: IterableExecution) {
     const template = operation.step === "template";
+    const destination = operation.provider_configuration.destination;
     const legacyTemplate = template && operation.payload.cacheDataFeed !== false;
     return <div key={operation.operation_id}>
       <h5>{template ? "Exact template request" : "Exact campaign request"}</h5>
       {template ? <dl><dt>Template name</dt><dd>{operation.payload.name}</dd><dt>Sender</dt><dd>{operation.payload.fromName} &lt;{operation.payload.fromEmail}&gt;</dd><dt>Reply to</dt><dd>{operation.payload.replyToEmail}</dd><dt>Message type ID</dt><dd>{operation.payload.messageTypeId}</dd><dt>Subject</dt><dd>{operation.payload.subject}</dd><dt>Message</dt><dd style={{ whiteSpace: "pre-wrap" }}>{operation.payload.plainText}</dd><dt>Exact HTML including marketing footer</dt><dd style={{ whiteSpace: "pre-wrap" }}>{operation.payload.html}</dd><dt>Data feed caching</dt><dd>{legacyTemplate ? "Not specified in this legacy request" : "Disabled"}</dd><dt>Client template ID</dt><dd>{operation.payload.clientTemplateId}</dd></dl>
         : <dl><dt>Campaign name</dt><dd>{operation.payload.name}</dd><dt>Created template ID</dt><dd>{operation.payload.templateId}</dd><dt>Template content hash</dt><dd><code>{operation.provider_configuration.expected_template_digest}</code></dd><dt>Audience list IDs</dt><dd>{operation.payload.listIds.join(", ")}</dd><dt>Suppression list IDs</dt><dd>{operation.payload.suppressionListIds.join(", ") || "None selected"}</dd><dt>Schedule send</dt><dd>false — unscheduled and unactivated</dd></dl>}
-      <p>Region: {operation.provider_configuration.region.toUpperCase()}. Durable {operation.step} phase: {operation.status}</p>
+      <p>{destination ? `Iterable ${environmentName[destination.environment]} · project ${destination.project_id}` : "Legacy Iterable connection"} · {operation.provider_configuration.region.toUpperCase()} · {operation.status}</p>
       <p>Review reference: <code>{operation.review_digest}</code></p>
       {legacyTemplate && <p>This legacy template request is read only. Prepare a new Hermes draft to review its required marketing footer. Previous creation requests will not be repeated.</p>}
       {!legacyTemplate && operation.status === "pending" && <button disabled={locked} onClick={() => { void action("approve", operation); }}>Approve this exact {operation.step} request</button>}
@@ -101,8 +115,19 @@ export function IterableExecutionReview({ runId, intentId, revisionId }: { runId
         <form onSubmit={(event) => { event.preventDefault(); void action("template"); }}><fieldset disabled={locked}><legend>Account sender details</legend>
           {([ ["fromName", "Sender display name"], ["fromEmail", "Sender email"], ["replyToEmail", "Reply to email"] ] as const).map(([key, label]) => <label key={key}>{label}<input required type={key === "fromName" ? "text" : "email"} maxLength={key === "fromName" ? 240 : 254} value={sender[key]} onChange={(event) => setSender({ ...sender, [key]: event.target.value })} /></label>)}
           <label>Account message type ID<input required type="number" min="1" max="2147483647" step="1" value={sender.messageTypeId || ""} onChange={(event) => setSender({ ...sender, messageTypeId: Number(event.target.value) })} /></label>
-          <label>Account region<select value={region} onChange={(event) => setRegion(event.target.value as "us" | "eu")}><option value="us">US</option><option value="eu">EU</option></select></label>
-          <button type="submit">Prepare exact template request</button></fieldset></form></>}
+          {destinations.length > 0 ? <>
+            <label>Iterable destination<select value={environment} onChange={(event) => {
+              setEnvironment(event.target.value as IterableEnvironment);
+              setSender({ fromEmail: "", fromName: "", replyToEmail: "", messageTypeId: 0 });
+            }}>
+              {(Object.keys(environmentName) as IterableEnvironment[]).map((name) => {
+                const destination = destinations.find((item) => item.environment === name);
+                return <option key={name} value={name} disabled={!destination?.available}>{environmentName[name]}{destination?.available ? ` · project ${destination.project_id}` : " · unavailable"}</option>;
+              })}
+            </select></label>
+            {selected?.available && <p>Project {selected.project_id} · {selected.region.toUpperCase()}. Approved campaigns are created as unscheduled drafts.</p>}
+          </> : <label>Legacy account region<select value={region} onChange={(event) => setRegion(event.target.value as "us" | "eu")}><option value="us">US</option><option value="eu">EU</option></select></label>}
+          <button type="submit" disabled={destinations.length > 0 && !selected?.available}>Prepare exact template request</button></fieldset></form></>}
       {review.template_execution && execution(review.template_execution)}
       {review.template_execution?.status === "succeeded" && !review.campaign_execution && <form onSubmit={(event) => { event.preventDefault(); void action("campaign"); }}><fieldset disabled={locked}><legend>Existing account audience</legend>
         <label>Campaign name<input required maxLength={200} value={name} onChange={(event) => setName(event.target.value)} /></label>

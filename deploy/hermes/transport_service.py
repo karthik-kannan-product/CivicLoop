@@ -7,6 +7,11 @@ from pathlib import Path
 from deploy.hermes.adapter import _read_token
 from deploy.hermes.transport import ScopeRegistry, TransportPricing, TransportServer
 
+try:
+    from model_routes import parse_routes
+except ModuleNotFoundError:
+    from agents.model_routes import parse_routes
+
 
 class BoundedTransportServer(TransportServer):
     def __init__(self, *args, **kwargs):
@@ -76,6 +81,10 @@ def build_server(environment=None):
             mcp_url=env["HERMES_TRANSPORT_MCP_URL"],
             gateway_url=env["HERMES_TRANSPORT_GATEWAY_URL"],
             pricing=pricing,
+            route_pricing={
+                route.alias: TransportPricing(route.input_price, route.output_price)
+                for route in parse_routes(env.get("CIVICLOOP_HERMES_EXTRA_ROUTES", "")).values()
+            },
             enabled=lambda: enabled,
         )
     except KeyError, ValueError, OSError, RuntimeError:

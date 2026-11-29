@@ -9,12 +9,26 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from evaluations.guardrails import blocking_rule
 from launchloop.models import AuditEvent, Workflow
-from launchloop.owner_events import source_kind
+from launchloop.owner_events import draft_scope, source_kind
 from observability.runtime import get_runtime
 
-from agents.capabilities import AUDIENCE, TOOLS, AuthorizationDenied, token_digest, verify_token
-from agents.models import DraftOperation, MCPInvocation, MCPSubmission, WorkflowCapability
+from agents.capabilities import (
+    AUDIENCE,
+    TOOLS,
+    AuthorizationDenied,
+    revision_tools,
+    token_digest,
+    verify_token,
+)
+from agents.models import (
+    AgentRunControl,
+    DraftOperation,
+    MCPInvocation,
+    MCPSubmission,
+    WorkflowCapability,
+)
 from agents.telemetry import mcp_trace_binding
 from agents.tool_schemas import (
     InvalidToolArguments,
@@ -30,6 +44,7 @@ class _BrokerDenial(AuthorizationDenied):
         "service_identity", "capability_scope", "revision_scope",
         "invocation_replay_conflict", "proposal_unavailable",
         "proposal_integrity", "operation_unavailable",
+        "guardrail_blocked",
     })
 
     def __init__(self, stage):
@@ -215,6 +230,10 @@ def _dispatch(tool, arguments, token, encoded):
     ) as span:
         try:
             result = _invoke(tool, arguments, record, workflow, encoded)
+        except _BrokerDenial as error:
+            span.set_attribute("civicloop.outcome", "failed")
+            span.set_attribute("civicloop.failure_category", error.stage)
+            raise
         except Exception:
             span.set_attribute("civicloop.outcome", "failed")
             raise
@@ -286,6 +305,14 @@ def _operation_payload(operation):
     }
 
 
+def _enforce_guardrails(record, content):
+    run_id = AgentRunControl.objects.filter(capability_id=record.pk).values_list(
+        "run_id", flat=True
+    ).first()
+    if blocking_rule(record.actor.user_id, content, run_id=run_id) is not None:
+        raise _BrokerDenial("guardrail_blocked")
+
+
 def _execute(tool, arguments, record, workflow):
     if tool == "get_event_revision":
         # Export only event facts, never arbitrary provider/constituent metadata.
@@ -320,6 +347,7 @@ def _execute(tool, arguments, record, workflow):
         return {
             "policy_version": "mcp-drafts-v1",
             "provider_execution_allowed": False,
+            "draft_scope": draft_scope(workflow.revision),
             "approval_required": "four_eyes_exact_revision_and_action_digest"
             if source_kind(workflow.revision) == "synthetic"
             else "owner_exact_revision_and_action_digest_audience_policy_review",
@@ -335,6 +363,8 @@ def _execute(tool, arguments, record, workflow):
     if tool in {"request_clarification", "propose_campaign_drafts"}:
         kind = "clarification" if tool == "request_clarification" else "proposal"
         content = arguments["questions" if kind == "clarification" else "proposal"]
+        if kind == "proposal":
+            _enforce_guardrails(record, content)
         submission = MCPSubmission.objects.create(
             capability=record, kind=kind, content=content, digest=digest(content)
         )
@@ -356,6 +386,7 @@ def _execute(tool, arguments, record, workflow):
             raise _BrokerDenial("operation_unavailable")
         return _operation_payload(operation)
     proposal = _proposal(arguments, record)
+    _enforce_guardrails(record, proposal.content)
     if tool == "validate_proposal":
         # Full policy/readiness validation belongs to the deterministic workflow lane.
         from agents.tool_schemas import PROPOSAL, validate
@@ -369,6 +400,8 @@ def _execute(tool, arguments, record, workflow):
             if source_kind(workflow.revision) == "synthetic"
             else "owner_exact_draft_approval_and_deferred_audience_policy",
         }
+    if tool not in revision_tools(workflow.revision):
+        raise _BrokerDenial("capability_scope")
     provider = "eventbrite" if tool == "request_eventbrite_draft" else "iterable"
     kinds = (
         ["create_eventbrite_draft"]

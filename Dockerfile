@@ -30,6 +30,7 @@ COPY openapi/ /app/openapi/
 COPY schemas/ /app/schemas/
 COPY deploy/hermes/ /app/runtime/deploy/hermes/
 COPY deploy/litellm/assertions.py /app/runtime/deploy/litellm/assertions.py
+COPY backend/agents/model_routes.py /app/runtime/model_routes.py
 COPY --from=frontend /build/frontend/dist /app/frontend/dist
 COPY docker/entrypoint.sh /app/docker/entrypoint.sh
 RUN chmod 0555 /app/docker/entrypoint.sh \

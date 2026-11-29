@@ -267,13 +267,15 @@ class IterableTemplateAdapter:
                 "UNKNOWN", provider_id, None, digest, error_category=exc.category
             )
 
-    def create(self, credential, *, payload, region="us"):
+    def create(self, credential, *, payload, region="us", project=None):
         payload = validate_template_payload(payload)
         if payload_version(payload) != 2:
             raise IterableDraftError("invalid_request")
         digest = compute_request_digest(region, payload)
 
         def execute(token):
+            if project is not None:
+                IterableDraftAdapter().verify_project(token, region, project)
             if self._lookup(token, region, payload["clientTemplateId"]):
                 raise IterableDraftError("unowned_collision")
             try:
@@ -289,11 +291,15 @@ class IterableTemplateAdapter:
 
         return self._token(credential, execute)
 
-    def reconcile(self, credential, *, payload, request_digest, provider_id=None, region="us"):
+    def reconcile(self, credential, *, payload, request_digest, provider_id=None, region="us",
+                  project=None):
         payload = validate_template_payload(payload)
         digest = compute_request_digest(region, payload)
         if digest != request_digest:
             raise IterableDraftError("invalid_request")
-        return self._token(
-            credential, lambda token: self._confirm(token, region, payload, digest, provider_id)
-        )
+        def reconcile_confirmed(token):
+            if project is not None:
+                IterableDraftAdapter().verify_project(token, region, project)
+            return self._confirm(token, region, payload, digest, provider_id)
+
+        return self._token(credential, reconcile_confirmed)

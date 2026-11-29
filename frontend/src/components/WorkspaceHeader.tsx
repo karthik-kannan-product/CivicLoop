@@ -52,6 +52,9 @@ export function WorkspaceHeader({
               <span>{sessionUser.display_name}</span>
               <strong>{sessionUser.role}</strong>
             </div>
+            {sessionUser.administrator && (
+              <a className="button button--quiet" href="/admin/integrations">Administration</a>
+            )}
             {sessionUser.role === "operator" && !sessionUser.administrator && (
               <button className="button button--quiet" disabled={busy} onClick={onReset}>
                 Reset workspace
