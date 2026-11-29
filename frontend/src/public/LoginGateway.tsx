@@ -13,14 +13,15 @@ export function LoginGateway() {
         </p>
         <div className="gateway-grid">
           <article className="gateway-card">
-            <h2>Synthetic sandbox</h2>
-            <p>Explore the two-role LaunchLoop journey using synthetic data.</p>
+            <h2>Customer demo</h2>
+            <p>Use your demo account to explore LaunchLoop with synthetic data.</p>
             <a
               className="button button--primary public-cta"
-              href="/sandbox"
+              href="/customer-login"
             >
-              Enter the sandbox
+              Sign in to your demo
             </a>
+            <a className="public-link" href="/register">Request a demo</a>
           </article>
           <article className="gateway-card">
             <h2>Owner administration</h2>

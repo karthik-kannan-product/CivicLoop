@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 const BOOKING_URL =
   "https://calendar.proton.me/bookings#KkKDMGq1h4GQZfzYq7jvGNFicfShuijjIRF3Wtg8ods=";
 const GITHUB_URL = "https://github.com/karthik-kannan-product/CivicLoop";
-const BROWSER_DEMO_URL = "https://karthik-kannan-product.github.io/CivicLoop/";
 const ARCHITECTURE_URL = `${GITHUB_URL}/blob/main/docs/2026-07-30-civicloop-v1-architecture-design.md`;
 
 const roadmap = [
@@ -85,17 +84,12 @@ export function PublicHome() {
             package, approve drafts, and see what happened in the audit trail.
           </p>
           <div className="public-actions">
-            <ExternalLink
-              className="button button--primary public-cta"
-              href={BOOKING_URL}
-            >
-              Book a conversation
-            </ExternalLink>
+            <a className="button button--primary public-cta" href="/register">Request a demo</a>
             <a
               className="button public-cta public-cta--secondary"
-              href={BROWSER_DEMO_URL}
+              href="/customer-login"
             >
-              Try the browser demo
+              Sign in to your demo
             </a>
           </div>
           <ExternalLink href={GITHUB_URL}>Follow the development on GitHub</ExternalLink>

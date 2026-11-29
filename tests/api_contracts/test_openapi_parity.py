@@ -61,6 +61,8 @@ def test_openapi_documents_every_current_application_endpoint() -> None:
         "/api/v1/agent-runs/{runId}/evaluations",
         "/api/v1/agent-runs/{runId}/usage",
         "/api/v1/auth/session",
+        "/api/v1/auth/registration",
+        "/api/v1/auth/register",
         "/api/v1/auth/login",
         "/api/v1/auth/logout",
         "/api/v1/demo",

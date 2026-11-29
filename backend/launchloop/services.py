@@ -16,6 +16,7 @@ from .models import (
     ApprovalRequest,
     AuditEvent,
     ConnectorExecution,
+    CustomerDemo,
     DemoActor,
     Event,
     EventRevision,
@@ -149,10 +150,11 @@ def reset_demo() -> Workflow:
             "user": users["jordan.approver"],
         },
     )
-    event = Event.objects.create(
-        slug="ny-youth-day",
-        title=NEW_YORK_EVENT["title"],
-    )
+    return seed_sample_workflow(operator, "ny-youth-day", "demo_reset")
+
+
+def seed_sample_workflow(operator: DemoActor, slug: str, action: str) -> Workflow:
+    event = Event.objects.create(slug=slug, title=NEW_YORK_EVENT["title"])
     revision = EventRevision.objects.create(
         event=event,
         version=1,
@@ -165,10 +167,10 @@ def reset_demo() -> Workflow:
         actor=operator,
         from_status="",
         to_status=Workflow.Status.DRAFT,
-        action="demo_reset",
+        action=action,
         details={"revision": 1},
     )
-    _audit(operator, "demo_reset", "workflow", workflow.id, {"revision": 1})
+    _audit(operator, action, "workflow", workflow.id, {"revision": 1})
     return workflow
 
 
@@ -464,10 +466,18 @@ def serialize_demo(workflow: Workflow | None = None) -> dict[str, Any]:
     workflow = workflow or current_workflow()
     workflow.refresh_from_db()
     revision = workflow.revision
-    actors = [
-        {"slug": actor.slug, "display_name": actor.display_name, "role": actor.role}
-        for actor in DemoActor.objects.order_by("role", "slug")
-    ]
+    customer = CustomerDemo.objects.filter(workflow=workflow).select_related("reviewer").first()
+    if customer:
+        actors = [
+            {"slug": "maya", "display_name": revision.author.display_name, "role": "operator"},
+            {"slug": "jordan", "display_name": customer.reviewer.display_name, "role": "approver"},
+        ]
+    else:
+        shared_actors = DemoActor.objects.exclude(slug__startswith="customer-")
+        actors = [
+            {"slug": actor.slug, "display_name": actor.display_name, "role": actor.role}
+            for actor in shared_actors.order_by("role", "slug")
+        ]
     approval = (
         ApprovalRequest.objects.filter(workflow=workflow)
         .select_related("submitter", "approver")

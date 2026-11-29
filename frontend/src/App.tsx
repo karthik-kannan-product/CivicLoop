@@ -70,7 +70,9 @@ function Workspace({ sessionUser, onLogout }: { sessionUser?: SessionUser; onLog
 
   const workflowId = state.workflow.id;
   const activeActor = state.actors.find((item) => item.slug === actor);
-  const isOperator = sessionUser ? sessionUser.role === "operator" : activeActor?.role === "operator";
+  const isOperator = sessionUser && !sessionUser.customer_demo
+    ? sessionUser.role === "operator"
+    : activeActor?.role === "operator";
   const ownerEvent = ["manual", "eventbrite"].includes(state.event.revision.source_kind ?? "")
     || state.workflow.package?.schema_id === "owner_event_draft_v1";
   const ownerCanEdit = Boolean(sessionUser?.administrator && isOperator);
@@ -149,6 +151,7 @@ function Workspace({ sessionUser, onLogout }: { sessionUser?: SessionUser; onLog
           {!ownerEvent && <DecisionPanel
             state={state}
             actor={actor}
+            simulation={sessionUser?.customer_demo === true}
             busy={busy}
             onSubmit={() => void mutate(`/api/v1/workflows/${workflowId}/submit`)}
             onApprove={() => void mutate(`/api/v1/approvals/${state.approval?.id}/decision`, {
@@ -171,8 +174,11 @@ function Workspace({ sessionUser, onLogout }: { sessionUser?: SessionUser; onLog
   );
 }
 
-function LoginScreen({ onLogin }: { onLogin: (username: string, password: string) => Promise<void> }) {
-  const [username, setUsername] = useState("maya.operator");
+function LoginScreen({ onLogin, customerLogin }: {
+  onLogin: (username: string, password: string) => Promise<void>;
+  customerLogin: boolean;
+}) {
+  const [username, setUsername] = useState(customerLogin ? "" : "maya.operator");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -182,7 +188,7 @@ function LoginScreen({ onLogin }: { onLogin: (username: string, password: string
     setBusy(true);
     setError(null);
     try {
-      await onLogin(username, password);
+      await onLogin(customerLogin ? username.trim().toLowerCase() : username, password);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "CivicLoop could not sign you in.");
     } finally {
@@ -195,28 +201,33 @@ function LoginScreen({ onLogin }: { onLogin: (username: string, password: string
       <form className="login-card" onSubmit={submit}>
         <p className="eyebrow">Authenticated sandbox</p>
         <h1>Enter the LaunchLoop workspace</h1>
-        <p>Use synthetic accounts only. No real nonprofit or constituent data is stored here.</p>
+        <p>{customerLogin
+          ? "Use the username and password you chose when requesting a demo."
+          : "Use synthetic accounts only. No real nonprofit or constituent data is stored here."}</p>
         {error && <div className="inline-error" role="alert">{error}</div>}
         <label>
           <span>Username</span>
-          <select value={username} onChange={(event) => setUsername(event.target.value)}>
-            <option value="maya.operator">Maya Chen  -  operator</option>
-            <option value="jordan.approver">Jordan Brooks  -  approver</option>
-          </select>
+          {customerLogin
+            ? <input value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" required />
+            : <select value={username} onChange={(event) => setUsername(event.target.value)}>
+                <option value="maya.operator">Maya Chen  -  operator</option>
+                <option value="jordan.approver">Jordan Brooks  -  approver</option>
+              </select>}
         </label>
         <label>
-          <span>Demo password</span>
-          <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" required />
+          <span>{customerLogin ? "Password" : "Demo password"}</span>
+          <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" autoComplete="current-password" required />
         </label>
         <button className="button button--primary" disabled={busy} type="submit">
           {busy ? "Signing in..." : "Sign in"}
         </button>
+        {customerLogin && <a className="public-link" href="/register">Request a demo</a>}
       </form>
     </main>
   );
 }
 
-export function AuthenticatedApp() {
+export function AuthenticatedApp({ customerLogin = false }: { customerLogin?: boolean } = {}) {
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
   const [checking, setChecking] = useState(true);
 
@@ -228,7 +239,7 @@ export function AuthenticatedApp() {
     return <main className="load-state" aria-busy="true"><p className="eyebrow">Loading CivicLoop</p><h1>Checking your demo session...</h1></main>;
   }
   if (!sessionUser) {
-    return <LoginScreen onLogin={async (username, password) => setSessionUser(await loginDemo(username, password))} />;
+    return <LoginScreen customerLogin={customerLogin} onLogin={async (username, password) => setSessionUser(await loginDemo(username, password))} />;
   }
   return <Workspace sessionUser={sessionUser} onLogout={() => void logoutDemo().then(() => setSessionUser(null))} />;
 }
@@ -241,6 +252,7 @@ export function App() {
     <PublicEntry
       pathname={window.location.pathname}
       sandbox={<AuthenticatedApp />}
+      customer={<AuthenticatedApp customerLogin />}
     />
   );
 }

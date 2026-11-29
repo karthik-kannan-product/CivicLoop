@@ -13,6 +13,7 @@ export type SessionUser = {
   role: "operator" | "approver";
   administrator?: boolean;
   hermes_enabled?: boolean;
+  customer_demo?: boolean;
 };
 
 function csrfToken(): string {
@@ -140,7 +141,18 @@ export async function requestDemo(path: string, options: RequestOptions = {}): P
   if (import.meta.env.VITE_STATIC_DEMO === "true") {
     return requestStaticDemo(path, options);
   }
-  return requestJson<DemoState>(path, options);
+  return requestJson<DemoState>(path, {
+    ...options,
+    ...(options.actor ? { headers: { "X-Demo-Actor": options.actor } } : {}),
+  });
+}
+
+export async function registerCustomerDemo(username: string, email: string, password: string): Promise<void> {
+  await requestJson("/api/v1/auth/registration");
+  await requestJson("/api/v1/auth/register", {
+    method: "POST",
+    body: { username, email, password },
+  });
 }
 
 export async function requestSession(): Promise<SessionUser> {
