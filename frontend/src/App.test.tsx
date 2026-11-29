@@ -130,7 +130,7 @@ test.each([
       username: "synthetic.owner", display_name: "Synthetic Owner", ...session,
     } });
     if (path === "/api/v1/eventbrite/events") return jsonResponse({ events: [] });
-    return jsonResponse({ ...baseState, workflow: { ...baseState.workflow, status: "ready_for_review" } });
+    return jsonResponse({ ...baseState, deployment_mode: "server", workflow: { ...baseState.workflow, status: "ready_for_review" } });
   }));
   render(<App />);
   await screen.findByRole("heading", { name: facts.title });
