@@ -1,5 +1,5 @@
 x-phoenix-image-lock:
-  target: docker.io/arizephoenix/phoenix:version-20.11.0-nonroot@sha256:fa710d5910700c2cf682a2bdd34f14593d7357638b0a4415703bbd360fbdafc3
+  target: docker.io/arizephoenix/phoenix:version-22.1.0-nonroot@sha256:c72f6ca6d61b19d1f037c4e0830d030ef219d6ef31076a7d2b8b0adc191dcccd
   rollback: docker.io/arizephoenix/phoenix:version-20.4.0-nonroot@sha256:5605acbd1f6c7b0f425e52080aed303818f322a46174a8e60332868bbe015b07
   activation_allowed: false
 
@@ -29,6 +29,10 @@ services:
       PHOENIX_USE_SECURE_COOKIES: "True"
       PHOENIX_DEFAULT_RETENTION_POLICY_DAYS: "14"
       PHOENIX_ALLOW_EXTERNAL_RESOURCES: "False"
+      PHOENIX_DISABLE_AGENT_ASSISTANT: "True"
+      PHOENIX_AGENTS_DISABLE_BASH: "True"
+      PHOENIX_AGENTS_ENABLE_MCP_CODE_MODE: "False"
+      PHOENIX_DISABLE_MODEL_COST_AUTO_UPDATE: "True"
       PHOENIX_WORKING_DIR: /data
     ports:
       - "127.0.0.1:6006:6006"
