@@ -1,6 +1,6 @@
 # CivicLoop production architecture
 
-**Evidence checked November 29, 2026.** The live application release is `61a76ff` from PR [#20](https://github.com/karthik-kannan-product/CivicLoop/pull/20). An independent postcheck verified the exact image, 11 healthy or running services, signed Hermes startup, and restored owner Hermes admission. Both live connector write gates are disabled. Public readiness reported PostgreSQL and Valkey ready. [One-pager deployment](https://github.com/karthik-kannan-product/CivicLoop/actions/runs/46333969093) · [Public readiness](https://civicloop.karthikkannan.ca/api/v1/health/ready)
+**Evidence checked November 29, 2026.** The public one-pager was deployed at application revision `61a76ff` from PR [#20](https://github.com/karthik-kannan-product/CivicLoop/pull/20). An independent postcheck verified the exact image, 11 healthy or running services, signed Hermes startup, and restored owner Hermes admission. Both live connector write gates are disabled. Public readiness reported PostgreSQL and Valkey ready. [One-pager deployment](https://github.com/karthik-kannan-product/CivicLoop/actions/runs/46333969093) · [Public readiness](https://civicloop.karthikkannan.ca/api/v1/health/ready)
 
 The customer registration and approval journey was exercised in production during the preceding PR [#19](https://github.com/karthik-kannan-product/CivicLoop/pull/19) release. The one-pager release changed public copy and presentation. Live checks confirmed the homepage, demo entry points, readiness, and the published architecture link.
 
@@ -8,7 +8,7 @@ The customer registration and approval journey was exercised in production durin
 
 | Entry point | Production capability |
 | --- | --- |
-| [Public site](https://civicloop.karthikkannan.ca/) | Product information, demo registration, customer sign-in, and owner sign-in gateway. |
+| [Public site](https://civicloop.karthikkannan.ca/) | Product information, the [LaunchLoop press release and FAQ](https://civicloop.karthikkannan.ca/press), demo registration, customer sign-in, and the owner sign-in gateway. |
 | [Registered demo](https://civicloop.karthikkannan.ca/register) | Each account gets its own fictional event. Customers can resolve missing facts, generate and review a campaign, take the simulated reviewer role, and retrieve a saved approval receipt. Campaign specialists are simulated. |
 | [Owner workspace](https://civicloop.karthikkannan.ca/sandbox) | Events, Emails, Hermes, Monitoring, and Evaluations for authorized owners. The verified synthetic Hermes run produced one proposal and three pending draft intents. The owner monitoring and evaluation surfaces expose run and trace evidence. |
 | [Owner administration](https://civicloop.karthikkannan.ca/admin/integrations) | Owner identity, MFA, integration administration, and bounded operations. The historical pilot verified unpublished Eventbrite draft readback and unscheduled Iterable drafts. Live connector writes are disabled in the current release. |

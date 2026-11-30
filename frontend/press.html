@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#182f60" />
+    <meta name="description" content="CivicLoop’s LaunchLoop press release and FAQ cover Eventbrite imports, human approval, and the verified Iterable draft handoff." />
+    <link rel="canonical" href="https://civicloop.karthikkannan.ca/press" />
+    <link rel="stylesheet" href="/src/public/press.css" />
+    <title>LaunchLoop press release and FAQ | CivicLoop</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="site-header">
+      <a class="brand" href="/">CivicLoop</a>
+      <nav aria-label="On this page">
+        <a href="#press-release">Press release</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+    </header>
+    <main id="main-content" tabindex="-1">
+      <article id="press-release" aria-labelledby="release-title">
+        <header class="release-header">
+          <p class="release-date"><time datetime="2026-11-29">November 29, 2026</time></p>
+          <h1 id="release-title">CivicLoop helps nonprofits turn Eventbrite details into reviewable email campaigns</h1>
+          <p class="subtitle">LaunchLoop brings event fact checks, invitation and reminder drafts, and an auditable approval into one workflow.</p>
+        </header>
+        <p>CivicLoop introduces LaunchLoop, an open-source, self-hostable workflow for nonprofits, charities, and associations preparing event communications. LaunchLoop brings selected Eventbrite details into a working brief, helps staff resolve gaps, and drafts invitations and reminders for review. Teams can see which event details the draft used and what was approved before it goes to their email platform.</p>
+        <p>Event teams often move between registration pages, shared documents, and email tools to get a single campaign ready. A change to the time or venue can leave two versions in circulation. Missing access instructions can make the event harder to attend. When approval happens in a message thread, it can be difficult to tell which version someone actually signed off on.</p>
+        <p>With LaunchLoop, an authorized operator reviews the imported facts and fills in missing information. CivicLoop checks the brief and uses AI to propose email copy based on the confirmed details. The owner reviews the exact content and proposed handoff. CivicLoop records the event revision, the decision, and the outcome so the team can return to the evidence later.</p>
+        <p>CivicLoop’s production pilot verified the Eventbrite import and AI drafting paths, as well as saving owner-approved templates and unscheduled campaigns in Iterable. Live connector writes were paused on the hosted deployment at the time of publication. The pilot’s authority ends with the draft handoff. Sending and scheduling are handled separately in the organization’s email platform.</p>
+        <p>LaunchLoop is the first workflow from CivicLoop, an MIT-licensed project for nonprofit operations. Organizations can inspect the source and evaluate a self-hosted deployment against their own access, data, and operating policies. <a href="https://github.com/karthik-kannan-product/CivicLoop">View the source and deployment documentation</a>.</p>
+        <p class="section-action"><a class="booking-link" href="https://calendar.proton.me/bookings#KkKDMGq1h4GQZfzYq7jvGNFicfShuijjIRF3Wtg8ods=">Book a conversation</a></p>
+      </article>
+
+      <section id="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title">LaunchLoop FAQ</h2>
+        <h3>Product and availability</h3>
+        <h4>Who is LaunchLoop for?</h4>
+        <p>LaunchLoop is for nonprofit, charity, and association teams that prepare event communications and need someone to review what goes out. An events or communications lead can bring event facts into one brief. The owner can inspect the proposed campaign and record a decision on the exact version.</p>
+        <h4>What is available today?</h4>
+        <p>The owner-operated LaunchLoop workflow is deployed. The production pilot verified the Eventbrite import and AI drafting paths, and separately verified saving approved email templates and unscheduled campaigns in Iterable. As of November 29, 2026, live connector writes are paused on the hosted deployment. The source and self-hosting documentation are available now. Organizations evaluating a deployment or a bounded pilot can contact CivicLoop through the product site. <a href="https://civicloop.karthikkannan.ca/">CivicLoop</a> · <a href="https://github.com/karthik-kannan-product/CivicLoop/blob/main/docs/production-architecture.md">Production architecture</a></p>
+        <h4>What happens between Eventbrite and Iterable?</h4>
+        <ol>
+          <li>In the production pilot, the authenticated owner selects an Eventbrite event and reviews the details brought into CivicLoop.</li>
+          <li>The workflow checks required facts, such as the time zone, venue, access instructions, and registration link. The operator confirms or fills in missing details.</li>
+          <li>The AI proposes invitation and reminder copy using the confirmed brief. The owner reviews the exact event revision and proposed provider request.</li>
+          <li>When the relevant connector write is enabled and the exact request is approved, CivicLoop can save the email templates and unscheduled campaigns in Iterable. The application checks the provider’s response and records the outcome.</li>
+        </ol>
+        <h4>Does CivicLoop send or schedule email, or publish Eventbrite events?</h4>
+        <p>The workflow ends with an approved draft handoff. Its Iterable campaign requests explicitly disable scheduling, even if Iterable displays a provider state such as “Ready.” Eventbrite draft operations leave the event unpublished. Sending, scheduling, activating a campaign, and importing recipients are outside the pilot’s authority. <a href="https://github.com/karthik-kannan-product/CivicLoop/blob/main/docs/owner-live-draft-flow.md">Owner draft flow</a></p>
+        <h4>What if the AI gets an event detail wrong, or a provider times out?</h4>
+        <p>Staff confirm the source facts and review the generated copy before a provider operation is allowed. Material edits invalidate the original approval because it applies to a specific version. If a provider’s outcome is uncertain, CivicLoop records the uncertainty and requires reconciliation before another attempt, helping prevent duplicate drafts. <a href="https://github.com/karthik-kannan-product/CivicLoop/blob/main/docs/owner-live-draft-flow.md">Owner draft flow</a></p>
+        <h3>Enterprise review and deployment</h3>
+        <h4>Who can approve an operation, and what evidence is kept?</h4>
+        <p>Sensitive owner access uses multifactor authentication. The current pilot uses an owner review of the exact event revision and provider request. CivicLoop records the revision, approval and provider outcome, including the provider confirmation when a write is verified. An organization that requires separate operator and approver roles or two-person authorization should validate that requirement during evaluation. <a href="https://github.com/karthik-kannan-product/CivicLoop/blob/main/docs/admin-security.md">Administrator safeguards</a> · <a href="https://github.com/karthik-kannan-product/CivicLoop/blob/main/docs/owner-live-draft-flow.md">Owner draft flow</a></p>
+        <h4>What information does the AI process?</h4>
+        <p>The owner workflow supplies a defined set of event facts for drafting. Integration credentials and recipient records stay outside the model context. A deployment can use a configured external model provider for generation, so an organization should review the event fields sent to that provider and the provider’s processing and retention terms. Production diagnostic traces use minimized, redacted records. Audience and suppression settings are reviewed as provider request fields. <a href="https://github.com/karthik-kannan-product/CivicLoop/blob/main/docs/owner-live-draft-flow.md">Owner draft flow</a> · <a href="https://github.com/karthik-kannan-product/CivicLoop/blob/main/docs/observability.md">Observability policy</a></p>
+        <h4>Can our organization host CivicLoop and adapt it to its policies?</h4>
+        <p>Yes. CivicLoop is MIT-licensed and includes documentation for a self-hosted deployment. The current architecture is oriented around one organization per deployment. An adopting organization can review the source, select its infrastructure and providers, and adapt the workflow to its approval, data handling, and operating requirements. Hosting, model use, third-party accounts, and support arrangements have their own costs. <a href="https://github.com/karthik-kannan-product/CivicLoop">License and source</a> · <a href="https://github.com/karthik-kannan-product/CivicLoop/blob/main/docs/production-architecture.md">Production architecture</a></p>
+        <h4>What can our security, procurement, or compliance team evaluate?</h4>
+        <p>Start with the architecture, approval model, and observability policy. A reviewer can verify who approved the exact request, which event revision it used, and what the provider confirmed. Owner multifactor authentication, scoped agent access, separate provider credentials, and protected production releases support that review. For an organizational rollout, assess these controls against your own obligations and confirm requirements for identity, data residency, retention, accessibility, availability, and recovery. The available production pilot evidence supports a defined workflow. Certification, contractual service levels, and capacity for a specific rollout require separate evidence. <a href="https://github.com/karthik-kannan-product/CivicLoop/blob/main/docs/production-architecture.md">Architecture and control references</a></p>
+        <h4>How do we evaluate it?</h4>
+        <p>Bring one representative event, an Eventbrite and Iterable setup, and the approval or audit requirements your organization needs to satisfy. Start with a bounded event workflow and determine who owns access, review, and final delivery.</p>
+        <p class="section-action"><a class="booking-link" href="https://calendar.proton.me/bookings#KkKDMGq1h4GQZfzYq7jvGNFicfShuijjIRF3Wtg8ods=">Contact CivicLoop</a></p>
+      </section>
+    </main>
+  </body>
+</html>
