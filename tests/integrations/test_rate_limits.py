@@ -1,7 +1,7 @@
 from uuid import UUID
 
 import pytest
-from django.core.cache import cache
+from django.core.cache import cache, caches
 from django.test import override_settings
 from integrations.rate_limits import (
     IntegrationRateLimited,
@@ -65,7 +65,7 @@ def test_cache_outage_fails_closed_without_exposing_backend_error(
     def unavailable(*args, **kwargs):
         raise ConnectionError("synthetic valkey connection detail")
 
-    monkeypatch.setattr("integrations.rate_limits.cache.get", unavailable)
+    monkeypatch.setattr(caches["default"], "get", unavailable)
 
     with pytest.raises(IntegrationRateLimitUnavailable) as raised:
         check_integration_limit(
