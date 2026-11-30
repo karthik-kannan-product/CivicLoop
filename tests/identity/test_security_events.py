@@ -128,15 +128,16 @@ def test_lists_security_events_with_stable_signed_cursor_pagination(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     base_time = timezone.now()
-    timestamps = iter([base_time + timedelta(seconds=index) for index in range(3)])
-    monkeypatch.setattr("django.db.models.fields.timezone.now", lambda: next(timestamps))
     for index in range(3):
-        AdministratorSecurityEvent.objects.create(
-            profile=owner_profile,
-            user=owner_profile.user,
-            action=f"synthetic_event_{index}",
-            outcome=AdministratorSecurityEvent.Outcome.SUCCESS,
-        )
+        timestamp = base_time + timedelta(seconds=index)
+        with monkeypatch.context() as clock:
+            clock.setattr(timezone, "now", lambda timestamp=timestamp: timestamp)
+            AdministratorSecurityEvent.objects.create(
+                profile=owner_profile,
+                user=owner_profile.user,
+                action=f"synthetic_event_{index}",
+                outcome=AdministratorSecurityEvent.Outcome.SUCCESS,
+            )
 
     first_page = list_security_events(owner_profile, cursor=None, limit=2)
     second_page = list_security_events(owner_profile, cursor=first_page.next_cursor, limit=2)

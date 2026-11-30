@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 import pytest
+from django.core.cache import caches
 from django.test import Client, override_settings
 from identity.models import AdministratorSecurityEvent
 from integrations.exceptions import SecretUnavailable
@@ -210,7 +211,7 @@ def test_mutation_rate_limit_cache_outage_fails_closed(
     def unavailable(*args, **kwargs):
         raise ConnectionError("synthetic valkey detail")
 
-    monkeypatch.setattr("integrations.rate_limits.cache.get", unavailable)
+    monkeypatch.setattr(caches["default"], "get", unavailable)
     response = json_request(
         client,
         method,

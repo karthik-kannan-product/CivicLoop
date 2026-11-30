@@ -1,7 +1,7 @@
 from uuid import UUID
 
 import pytest
-from django.core.cache import cache
+from django.core.cache import cache, caches
 from django.test import override_settings
 from identity.exceptions import IdentityRateLimited, IdentityUnavailable
 from identity.rate_limits import (
@@ -78,7 +78,7 @@ def test_cache_outage_fails_closed_without_exposing_backend_error(
     def unavailable(*args, **kwargs):
         raise ConnectionError("synthetic valkey connection detail")
 
-    monkeypatch.setattr("identity.rate_limits.cache.add", unavailable)
+    monkeypatch.setattr(caches["default"], "add", unavailable)
 
     with pytest.raises(IdentityUnavailable) as raised:
         check_password_limit(normalized_owner="synthetic.owner", source_ip="192.0.2.10")
