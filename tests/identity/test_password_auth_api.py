@@ -3,7 +3,7 @@ from datetime import timedelta
 
 import pytest
 from django.contrib.auth.models import User
-from django.core.cache import cache
+from django.core.cache import cache, caches
 from django.test import Client, override_settings
 from django.utils import timezone
 from identity.models import AdministratorProfile, AdministratorSecurityEvent
@@ -220,7 +220,7 @@ def test_password_endpoint_fails_closed_when_rate_limit_backend_is_unavailable(
     def unavailable(*args, **kwargs):
         raise ConnectionError("synthetic valkey detail")
 
-    monkeypatch.setattr("identity.rate_limits.cache.add", unavailable)
+    monkeypatch.setattr(caches["default"], "add", unavailable)
 
     response = post_json(
         Client(),
