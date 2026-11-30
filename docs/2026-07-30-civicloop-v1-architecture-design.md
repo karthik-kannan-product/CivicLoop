@@ -7,6 +7,8 @@
 **First workflow:** LaunchLoop  
 **Deployment model:** One nonprofit organization per deployment
 
+For the live system, including customer and owner access, deployed components, and release evidence, see the [production architecture](production-architecture.md).
+
 ## 1. Purpose
 
 CivicLoop is an open-source, self-hosted application for safe, observable agentic workflows in nonprofit operations. It turns the LaunchLoop demonstration into a production-quality vertical slice while establishing reusable foundations for later membership, sponsor, communications, reporting, and data-quality loops.
