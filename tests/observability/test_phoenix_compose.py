@@ -20,12 +20,21 @@ def test_phoenix_is_optional_pinned_private_and_resource_bounded() -> None:
     volume_init = compose["services"]["phoenix-volume-init"]
 
     assert phoenix["image"] == EXPECTED_IMAGE
+    assert compose["x-phoenix-image-lock"]["target"] == (
+        "docker.io/arizephoenix/phoenix:version-22.1.0-nonroot"
+        "@sha256:c72f6ca6d61b19d1f037c4e0830d030ef219d6ef31076a7d2b8b0adc191dcccd"
+    )
+    assert compose["x-phoenix-image-lock"]["activation_allowed"] is False
     assert phoenix["profiles"] == ["observability"]
     assert phoenix["ports"] == ["127.0.0.1:6006:6006"]
     assert "4317" not in repr(phoenix.get("ports", []))
     assert phoenix["read_only"] is True
     assert phoenix["security_opt"] == ["no-new-privileges:true"]
     assert phoenix["environment"]["PHOENIX_ENABLE_AUTH"] == "True"
+    assert phoenix["environment"]["PHOENIX_DISABLE_AGENT_ASSISTANT"] == "True"
+    assert phoenix["environment"]["PHOENIX_AGENTS_DISABLE_BASH"] == "True"
+    assert phoenix["environment"]["PHOENIX_AGENTS_ENABLE_MCP_CODE_MODE"] == "False"
+    assert phoenix["environment"]["PHOENIX_DISABLE_MODEL_COST_AUTO_UPDATE"] == "True"
     assert phoenix["environment"]["PHOENIX_USE_SECURE_COOKIES"] == "True"
     assert phoenix["environment"]["PHOENIX_DEFAULT_RETENTION_POLICY_DAYS"] == "14"
     assert phoenix["volumes"] == ["phoenix-data:/data"]
