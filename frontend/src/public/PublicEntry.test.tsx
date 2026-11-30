@@ -25,7 +25,7 @@ test("dispatches the homepage", () => {
   renderPublicEntry("/");
   expect(
     screen.getByRole("heading", {
-      name: "Human-approved AI workflows for work that matters.",
+      name: "Get your next event campaign ready for review.",
     }),
   ).toBeInTheDocument();
 });
@@ -72,24 +72,18 @@ test("homepage offers registration, customer sign-in, and contact", () => {
     "href",
     "/customer-login",
   );
-  expect(
-    screen.getByRole("link", { name: "Follow the development on GitHub" }),
-  ).toHaveAttribute(
-    "href",
-    "https://github.com/karthik-kannan-product/CivicLoop",
-  );
   expect(screen.getByRole("link", { name: "Read the architecture" })).toHaveAttribute(
     "href",
-    "https://github.com/karthik-kannan-product/CivicLoop/blob/main/docs/2026-07-30-civicloop-v1-architecture-design.md",
+    "https://github.com/karthik-kannan-product/CivicLoop/blob/main/docs/production-architecture.md",
   );
   expect(screen.getByText("Live")).toBeInTheDocument();
   expect(screen.getByText("Owner pilot")).toBeInTheDocument();
   expect(screen.getByText("Planned")).toBeInTheDocument();
   expect(
-    screen.getByText(/Sandbox evaluation uses synthetic data/),
+    screen.getByText(/The demo uses fictional campaign data/),
   ).toBeInTheDocument();
   expect(
-    screen.getByText(/Publishing, sending, scheduling, and recipient imports/),
+    screen.getByText(/Sending and publishing are disabled/),
   ).toBeInTheDocument();
 });
 
@@ -113,7 +107,6 @@ test("external homepage actions use safe new-tab attributes", () => {
   renderPublicEntry("/");
   for (const name of [
     "Book a conversation",
-    "Follow the development on GitHub",
     "Read the architecture",
     "View the source",
   ]) {

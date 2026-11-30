@@ -1,0 +1,219 @@
+.civic-home {
+  --canvas: #f5f7fc;
+  --surface: #fff;
+  --ink: #142244;
+  --muted: #475677;
+  --brand: #182f60;
+  --brand-bright: #234eab;
+  --border: #d6deed;
+  --focus: #245ce0;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.civic-home .public-nav,
+.civic-home .public-footer,
+.civic-home .public-hero,
+.civic-home .public-section {
+  max-width: 78rem;
+}
+
+.civic-home .public-nav,
+.civic-home .public-footer {
+  border-bottom: 1px solid var(--border);
+}
+
+.civic-home .public-footer nav,
+.civic-home .public-nav nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
+.civic-home nav a {
+  align-items: center;
+  display: inline-flex;
+  min-height: 2.75rem;
+  text-underline-offset: 0.2em;
+}
+
+.civic-home__skip {
+  left: 1rem;
+  position: absolute;
+  top: 1rem;
+  transform: translateY(calc(-100% - 1rem));
+  z-index: 2;
+}
+
+.civic-home__skip:focus {
+  transform: none;
+}
+
+.civic-home__hero {
+  align-items: center;
+  display: grid;
+  gap: clamp(2rem, 5vw, 5rem);
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  padding-block: clamp(3rem, 7vw, 6.5rem);
+}
+
+.civic-home .public-hero h1 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(2.65rem, 5.4vw, 5.25rem);
+  font-weight: 600;
+  letter-spacing: -0.053em;
+  line-height: 1.01;
+  margin-block: 0.6rem 1.2rem;
+  max-width: 15ch;
+}
+
+.civic-home .public-hero__lede {
+  line-height: 1.6;
+  max-width: 49ch;
+}
+
+.civic-home__label,
+.civic-home .public-card .civic-home__label {
+  color: var(--brand-bright);
+  font-size: 0.875rem;
+  font-weight: 750;
+  margin: 0 0 0.5rem;
+}
+
+.civic-home__journey {
+  background: #102550;
+  border-radius: 1.15rem;
+  color: #fff;
+  padding: clamp(1.15rem, 4vw, 2.5rem);
+}
+
+.civic-home__journey h2 {
+  font-size: clamp(1.35rem, 2.2vw, 1.8rem);
+  line-height: 1.2;
+}
+
+.civic-home__journey ol {
+  margin: 1.4rem 0 0;
+  padding-inline-start: 1.55rem;
+}
+
+.civic-home__journey li {
+  border-top: 1px solid #51668b;
+  padding: 0.85rem 0 0.85rem 0.25rem;
+}
+
+.civic-home__journey li::marker {
+  color: #bfd3ff;
+  font-weight: 750;
+}
+
+.civic-home__journey li span {
+  color: #e0e9ff;
+  display: block;
+  margin-top: 0.25rem;
+}
+
+.civic-home__journey > p {
+  border-top: 1px solid #51668b;
+  color: #e0e9ff;
+  font-size: 0.875rem;
+  margin: 0.25rem 0 0;
+  padding-top: 1rem;
+}
+
+.civic-home .public-section {
+  padding-block: clamp(2rem, 4vw, 3.5rem);
+}
+
+.civic-home .public-card {
+  border-radius: 0.8rem;
+}
+
+.civic-home .public-card h3 {
+  margin: 0;
+}
+
+.civic-home__faq dl {
+  display: grid;
+  gap: 1rem 2rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.civic-home__faq dt {
+  font-weight: 750;
+}
+
+.civic-home__faq dd {
+  color: var(--muted);
+  margin: 0.35rem 0 0;
+}
+
+@media (max-width: 52rem) {
+  .civic-home__hero,
+  .civic-home__faq dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media print {
+  .civic-home .public-nav,
+  .civic-home .public-footer,
+  .civic-home .public-actions,
+  .civic-home__skip {
+    display: none;
+  }
+
+  .civic-home {
+    background: white;
+    font-size: 0.8rem;
+  }
+
+  .civic-home .public-hero,
+  .civic-home .public-section {
+    padding: 0.75rem 0;
+  }
+
+  .civic-home__hero {
+    gap: 1rem;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+
+  .civic-home .public-hero__lede {
+    font-size: 0.9rem;
+  }
+
+  .civic-home .public-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .civic-home__faq dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .civic-home .public-card,
+  .civic-home__journey {
+    padding: 0.75rem;
+  }
+
+  .civic-home .public-hero h1 {
+    font-size: 2.25rem;
+    max-width: none;
+  }
+
+  .civic-home__journey {
+    background: white;
+    border: 1px solid #bac2d0;
+    color: black;
+  }
+
+  .civic-home__journey li::marker,
+  .civic-home__journey li span,
+  .civic-home__journey > p {
+    color: black;
+  }
+
+  .civic-home .public-card,
+  .civic-home__journey {
+    break-inside: avoid;
+  }
+}

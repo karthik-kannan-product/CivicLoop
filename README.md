@@ -8,19 +8,21 @@ The long-term CivicLoop vision is broader: reusable loops for membership lifecyc
 
 ## Live CivicLoop
 
-- **Product and roadmap:** https://civicloop.karthikkannan.ca/
+- [Product one-pager and roadmap](https://civicloop.karthikkannan.ca/)
+- [Production architecture](docs/production-architecture.md)
 - **Authenticated synthetic sandbox:** https://civicloop.karthikkannan.ca/sandbox
 - **Login gateway:** https://civicloop.karthikkannan.ca/login
 - **Browser-local fallback:** https://karthik-kannan-product.github.io/CivicLoop/
 
-The self-hosted sandbox uses synthetic operator and approver identities with
-durable workflow, revision, approval, audit, evaluation, and sandbox-receipt
-records. The GitHub Pages demo runs locally in the browser with sample data.
+Demo customers can register for a private sample workspace and take the
+simulated reviewer role. The self-hosted sandbox records workflow revisions,
+approvals, audits, evaluations, and demo receipts. The GitHub Pages demo runs locally in the browser with sample data.
 
 The owner-operated production pilot verified Hermes proposal generation,
 Eventbrite draft readback, and owner-approved Iterable email templates and
 unscheduled campaigns. Provider changes require explicit approval of the exact
-draft content. The pilot stops before publishing, scheduling, sending, or
+draft content. Live connector writes are currently disabled. The pilot stops
+before publishing, scheduling, sending, or
 importing recipients.
 
 ## First Loop: LaunchLoop
