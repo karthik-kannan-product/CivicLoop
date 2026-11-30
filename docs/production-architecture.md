@@ -1,6 +1,8 @@
 # CivicLoop production architecture
 
-**Evidence checked November 29, 2026.** Read-only host inventory confirmed the running application revision and component versions below. The public readiness endpoint reported PostgreSQL and Valkey ready. The latest successful production deployment recorded in GitHub Actions used application revision `9713563` from PR [#19](https://github.com/karthik-kannan-product/CivicLoop/pull/19). Its protected postcheck and browser acceptance recorded 11 running services, Hermes admission restored, and both live connector write gates disabled. [Production deployment](https://github.com/karthik-kannan-product/CivicLoop/actions/runs/46303524776) · [Public readiness](https://civicloop.karthikkannan.ca/api/v1/health/ready)
+**Evidence checked November 29, 2026.** The live application release is `61a76ff` from PR [#20](https://github.com/karthik-kannan-product/CivicLoop/pull/20). An independent postcheck verified the exact image, 11 healthy or running services, signed Hermes startup, and restored owner Hermes admission. Both live connector write gates are disabled. Public readiness reported PostgreSQL and Valkey ready. [One-pager deployment](https://github.com/karthik-kannan-product/CivicLoop/actions/runs/46333969093) · [Public readiness](https://civicloop.karthikkannan.ca/api/v1/health/ready)
+
+The customer registration and approval journey was exercised in production during the preceding PR [#19](https://github.com/karthik-kannan-product/CivicLoop/pull/19) release. The one-pager release changed public copy and presentation. Live checks confirmed the homepage, demo entry points, readiness, and the published architecture link.
 
 ## What people can do
 
