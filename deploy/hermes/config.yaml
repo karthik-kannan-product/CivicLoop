@@ -46,6 +46,8 @@ tools:
 
 agent:
   disabled_toolsets:
+    - onboarding
+    - catalog
     - web
     - search
     - x_search
@@ -71,14 +73,11 @@ agent:
     - clarify
     - code_execution
     - delegation
-    - homeassistant
     - kanban
     - discord
     - discord_admin
-    - yuanbao
     - feishu_doc
     - feishu_drive
-    - spotify
     - debugging
     - safe
     - coding
@@ -92,7 +91,6 @@ agent:
     - hermes-slack
     - hermes-signal
     - hermes-bluebubbles
-    - hermes-homeassistant
     - hermes-email
     - hermes-mattermost
     - hermes-matrix
@@ -102,7 +100,6 @@ agent:
     - hermes-qqbot
     - hermes-wecom
     - hermes-wecom-callback
-    - hermes-yuanbao
     - hermes-sms
     - hermes-webhook
     - hermes-gateway

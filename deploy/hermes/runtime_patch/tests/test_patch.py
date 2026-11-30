@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -15,12 +16,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_patch_manifest_guards_exact_source():
     manifest = json.loads((ROOT / "manifest.json").read_text())
-    assert manifest["upstream_commit"] == "939e45c91d751fadd94dcd1b873ac3cb44846213"
+    assert manifest["upstream_commit"] == "a428f5344f777ccafe389c79d5b09384abef1437"
     assert len(manifest["files"]) == 1
     entry = manifest["files"][0]
     assert entry["path"] == "agent/auxiliary_client.py"
     assert entry["source_sha256"] == (
-        "becbb3f3a6b9b847b95791e0c43d2689d5f07726f75b106f13afad8d45c5c9c7"
+        "7c7aafb024aea1df5a6d27ae1ad6a68bccf1d95431d17e78577b340debee5b14"
     )
     assert len(entry["replacement_sha256"]) == 64
 
@@ -31,11 +32,10 @@ def test_patch_rejects_source_drift():
 
 
 def test_patch_exact_source_and_both_auxiliary_lanes():
-    # Preserved immutable upstream evidence; the exact image repeats this gate.
-    source = Path("D:/git files/hermes-scope-upstream-evidence/agent/auxiliary_client.py")
-    if not source.exists():
+    source_path = os.environ.get("CIVICLOOP_HERMES_UPSTREAM_SOURCE")
+    if not source_path:
         pytest.skip("exact upstream source checked by derived-image build")
-    rendered = render_replacement(source.read_bytes())
+    rendered = render_replacement(Path(source_path).read_bytes())
     entry = json.loads((ROOT / "manifest.json").read_text())["files"][0]
     assert hashlib.sha256(rendered).hexdigest() == entry["replacement_sha256"]
     assert rendered.count(b"_civicloop_nonstream_kwargs(client, kwargs)") == 3

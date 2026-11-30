@@ -1,8 +1,12 @@
-FROM docker.io/nousresearch/hermes-agent:v2026.9.11@sha256:9469b3e78b9545b6d576eb8887a95352e9a0ea83730eaf31431cf862ca1010e1
+# syntax=docker/dockerfile:1.7
+FROM docker.io/nousresearch/hermes-agent:v0.23.5@sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854
 
 USER root
 COPY deploy/hermes/runtime_patch /tmp/civicloop-runtime-patch
-RUN /opt/hermes/.venv/bin/python /tmp/civicloop-runtime-patch/apply.py /opt/hermes \
+RUN --mount=from=ghcr.io/astral-sh/uv:0.11.32,source=/uv,target=/usr/local/bin/uv,ro \
+    uv pip install --python /opt/hermes/.venv/bin/python --only-binary :all: --require-hashes \
+        -r /tmp/civicloop-runtime-patch/requirements.txt \
+    && /opt/hermes/.venv/bin/python /tmp/civicloop-runtime-patch/apply.py /opt/hermes \
     && rm -r /tmp/civicloop-runtime-patch
 COPY deploy/hermes/*.py deploy/hermes/*.yaml /opt/civicloop/deploy/hermes/
 COPY deploy/litellm/assertions.py /opt/civicloop/deploy/litellm/assertions.py
