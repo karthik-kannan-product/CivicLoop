@@ -38,6 +38,21 @@ def test_named_public_entry_routes_serve_compiled_index(
     assert b"<title>CivicLoop</title>" in b"".join(response.streaming_content)
 
 
+@pytest.mark.parametrize("path", ["/press", "/press/"])
+def test_press_route_serves_standalone_html(tmp_path: Path, path: str) -> None:
+    index = tmp_path / "index.html"
+    index.write_text("<title>Application shell</title>", encoding="utf-8")
+    press = tmp_path / "press.html"
+    press.write_text("<title>Press release and FAQ</title>", encoding="utf-8")
+
+    with override_settings(FRONTEND_INDEX=index):
+        response = Client().get(path)
+
+    assert response.status_code == 200
+    assert response.headers["Content-Type"] == "text/html"
+    assert b"Press release and FAQ" in b"".join(response.streaming_content)
+
+
 def test_unknown_api_route_does_not_fall_back_to_spa() -> None:
     response = Client().get("/api/v1/does-not-exist")
 

@@ -1,0 +1,84 @@
+:root {
+  color: #142244;
+  background: #f5f7fc;
+  font: 100%/1.65 system-ui, sans-serif;
+}
+
+body { margin: 0; }
+a { color: #234eab; text-underline-offset: 0.2em; }
+a:focus-visible { outline: 3px solid #245ce0; outline-offset: 4px; }
+
+.site-header, main {
+  max-width: 48rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 5vw, 3rem);
+}
+
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+  border-bottom: 1px solid #d6deed;
+}
+
+.site-header nav { display: flex; flex-wrap: wrap; gap: 1rem; }
+.site-header a { display: inline-flex; min-height: 2.75rem; align-items: center; }
+.brand { color: #182f60; font-weight: 800; text-decoration: none; }
+
+.skip-link {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
+  transform: translateY(-200%);
+  background: #fff;
+  padding: 0.5rem 1rem;
+}
+
+.skip-link:focus { transform: none; }
+
+main { padding-block: clamp(2rem, 8vw, 5rem); }
+
+h1, h2 {
+  font-family: Georgia, serif;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+
+h1 { font-size: clamp(2.25rem, 6vw, 4rem); margin: 0.45rem 0 1rem; }
+h2 { font-size: clamp(1.9rem, 4.5vw, 3rem); margin-block: 0 1rem; }
+h3 { color: #182f60; font-size: 1.35rem; margin-block: 2.25rem 1rem; }
+h4 { font-size: 1.05rem; margin-block: 1.45rem 0.35rem; }
+h4 + p { margin-block-start: 0; }
+li + li { margin-block-start: 0.45rem; }
+
+.release-header { margin-block-end: 1.65rem; }
+.release-date { margin: 0; color: #475677; font-size: 0.9rem; }
+.subtitle { font-size: clamp(1.15rem, 2.4vw, 1.4rem); color: #475677; }
+#faq { border-top: 1px solid #d6deed; margin-block-start: 3rem; padding-block-start: 2.65rem; }
+.section-action { margin-block: 1.6rem 0; }
+
+.booking-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  box-sizing: border-box;
+  padding-inline: 1rem;
+  border-radius: 0.4rem;
+  background: #234eab;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.booking-link:hover { text-decoration: underline; }
+
+@media print {
+  :root { background: #fff; }
+  .site-header, .skip-link { display: none; }
+  main { max-width: none; padding: 0; }
+  h1 { font-size: 2.3rem; }
+  h2, h3, h4 { break-after: avoid; }
+  .booking-link { color: #234eab; background: transparent; padding: 0; text-decoration: underline; }
+}

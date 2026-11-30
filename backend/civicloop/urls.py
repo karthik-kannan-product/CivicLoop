@@ -9,9 +9,12 @@ from civicloop.integration_readiness import integration_readiness
 
 
 @require_GET
-def spa_index(_request: HttpRequest) -> FileResponse:
+def spa_index(_request: HttpRequest, *, filename: str | None = None) -> FileResponse:
+    index = settings.FRONTEND_INDEX
+    if filename is not None:
+        index = index.with_name(filename)
     try:
-        index_file = settings.FRONTEND_INDEX.open("rb")
+        index_file = index.open("rb")
     except OSError:
         raise Http404("Frontend application is unavailable.") from None
 
@@ -42,6 +45,8 @@ def integrations_administrator_index(request: HttpRequest) -> FileResponse:
 
 urlpatterns = [
     path("", spa_index, name="public-home"),
+    path("press", spa_index, {"filename": "press.html"}, name="public-press"),
+    path("press/", spa_index, {"filename": "press.html"}, name="public-press-slash"),
     path("login", spa_index, name="public-login"),
     path("login/", spa_index, name="public-login-slash"),
     path("sandbox", spa_index, name="sandbox"),

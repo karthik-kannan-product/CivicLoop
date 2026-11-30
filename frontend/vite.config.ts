@@ -9,6 +9,7 @@ export default defineConfig({
         application: "index.html",
         administrator: "admin.html",
         swagger: "swagger.html",
+        press: "press.html",
       },
     },
   },

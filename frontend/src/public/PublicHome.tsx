@@ -56,6 +56,7 @@ export function PublicHome() {
         <nav aria-label="Primary navigation">
           <a className="public-link" href="#availability">What’s available</a>
           <ExternalLink href={ARCHITECTURE_URL}>Read the architecture</ExternalLink>
+          <a className="public-link" href="/press">Press &amp; FAQ</a>
           <a className="public-link" href="/login">Log in</a>
         </nav>
       </header>

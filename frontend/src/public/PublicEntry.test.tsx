@@ -77,6 +77,7 @@ test("homepage offers registration, customer sign-in, and contact", () => {
     "https://github.com/karthik-kannan-product/CivicLoop/blob/main/docs/production-architecture.md",
   );
   expect(screen.getByText("Live")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Press & FAQ" })).toHaveAttribute("href", "/press");
   expect(screen.getByText("Owner pilot")).toBeInTheDocument();
   expect(screen.getByText("Planned")).toBeInTheDocument();
   expect(
