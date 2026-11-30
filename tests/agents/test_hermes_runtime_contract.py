@@ -197,7 +197,12 @@ def test_compose_is_digest_pinned_private_and_adapter_only() -> None:
     transport = services["hermes-transport"]
     assert hermes["image"] == "${CIVICLOOP_HERMES_SCOPED_IMAGE:-civicloop-hermes-scoped:local}"
     dockerfile = (ROOT / "deploy/hermes/Dockerfile.scoped").read_text()
-    assert "@sha256:9469b3e78b9545b6d576eb8887a95352e9a0ea83730eaf31431cf862ca1010e1" in dockerfile
+    lock = compose["x-hermes-image-lock"]
+    assert lock["index_digest"] == (
+        "sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854"
+    )
+    image = f"docker.io/nousresearch/hermes-agent:{lock['release']}@{lock['index_digest']}"
+    assert f"FROM {image}" in dockerfile.splitlines()
     assert hermes["build"]["dockerfile"] == "deploy/hermes/Dockerfile.scoped"
     assert hermes["init"] is True
     assert hermes["command"] == [

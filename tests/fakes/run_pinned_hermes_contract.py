@@ -10,8 +10,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "deploy" / "hermes" / "config.yaml"
 IMAGE = (
-    "docker.io/nousresearch/hermes-agent:v2026.9.11@"
-    "sha256:9469b3e78b9545b6d576eb8887a95352e9a0ea83730eaf31431cf862ca1010e1"
+    "docker.io/nousresearch/hermes-agent:v0.23.5@"
+    "sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854"
 )
 
 ALLOWED_TOOLS = [
